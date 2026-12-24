@@ -1,0 +1,14 @@
+# Build / IDE / OS
+bin/
+obj/
+.vs/
+*.user
+*.suo
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Backups e temporários gerados pelo deck/patcher
+*.bak
+*.tmp
+*.log

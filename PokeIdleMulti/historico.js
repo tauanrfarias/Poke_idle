@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   if(window!==top || location.hostname!=='pokeidle.io' || window.deckHistorico) return;
-  let db, conta='perfil', eu, ligado=false, hunt, erro='', ultimo='', ultimaMedida=0;
+  let db, conta='perfil', eu, ligado=false, hunt, erro='', ultimo='', ultimaMedida=0, ultimaMontagem=null;
   const indice=new Map(), fila=[], resultados=new Set();
   const abrir=indexedDB.open('DeckAnalise',1);
   abrir.onupgradeneeded=()=>abrir.result.createObjectStore('dados',{keyPath:'chave'});
@@ -15,8 +15,22 @@
       tx.onabort=()=>erro='Falha na gravação';
     } catch {erro='Falha no banco'}
   }
+  function resumirMontagem(dados){
+    const lista = Array.isArray(dados) ? dados : dados?.plano;
+    if (!Array.isArray(lista) || !lista.length) return null;
+    return {
+      modo: Array.isArray(dados) ? 'ranqueado' : (dados.modo || 'ranqueado'),
+      data: Date.now(),
+      poderTotal: lista.reduce((s, p) => s + (Number(p.poder) || 0), 0),
+      pecas: lista.map(p => ({ id: p.id, especie: p.especie, pas: p.pas || '', alc: p.alc, casa: p.casa }))
+    };
+  }
   function registrar(tipo,dados,id){
     const data=Date.now();
+    if(tipo==='montagem'){
+      const r=resumirMontagem(dados);
+      if(r) ultimaMontagem=r;
+    }
     gravar({chave:[conta,tipo,id??data],conta,tipo,data,dados});
   }
   function resumo(){
@@ -25,6 +39,11 @@
     for(const p of eu.pokemons??[]){
       if(p.id==null || !p.stats) continue;
       const obj={id:p.id,especie:p.speciesId,nivel:p.level,shiny:!!p.shiny,potencia:p.potencia,slot:p.slot,
+        bst:typeof p.bst==='number'?p.bst:undefined,
+        qualidade:p.quality??p.qualidade,
+        refino:p.refino??p.refine,
+        zMove:Boolean(p.zMove||p.zmove||p.hasZMove),
+        tmAoe:Boolean(p.tmAoe||p.aoe),
         stats:Object.fromEntries(['hp','atk','def','spAtk','spDef','speed'].map(k=>[k,Number(p.stats[k])||0]))};
       const valor=JSON.stringify(obj);
       atual.set(p.id,valor);
@@ -49,7 +68,7 @@
     p.on('estado',e=>{
       if(!e)return;
       const nova=String(e.id??e.nick??'perfil');
-      if(conta!==nova){medir();hunt=null;conta=nova;indice.clear();resultados.clear();ultimo='';ultimaMedida=0}
+      if(conta!==nova){medir();hunt=null;conta=nova;indice.clear();resultados.clear();ultimo='';ultimaMedida=0;ultimaMontagem=null}
       if(hunt && hunt.ativo!==e.activeId){medir();hunt=null}
       eu=e;
       if(Date.now()-ultimaMedida>60000){ultimaMedida=Date.now();resumo()}
@@ -77,7 +96,8 @@
     for(const el of document.querySelectorAll('.pvp-hist-linha[data-partida]')){
       const id=el.dataset.partida;
       if(!id||resultados.has(id)||!el.matches('.venci,.perdi')) continue;
-      resultados.add(id);registrar('partida',{id,vitoria:el.classList.contains('venci')},id);
+      resultados.add(id);
+      registrar('partida',{id,vitoria:el.classList.contains('venci'),formacao:ultimaMontagem,resumo:el.textContent.trim().slice(0,160)},id);
     }
   }
   async function exportar(){

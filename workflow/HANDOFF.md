@@ -7,34 +7,24 @@
 ## Status da Troca de Turno
 
 - **Última IA a atuar:** `Antigravity`
-- **Próxima IA a assumir:** `ChatGPT` (ou `Antigravity` após teste em jogo / export `deck-*.json`)
-- **Data/Hora:** `2026-12-24`
-- **Branch atual:** `main` (alterações prontas na working tree; criação de branch/commit bloqueada pelo sandbox de `.git`)
-- **Último commit:** `31784e7 [antigravity] chore(repo): initialize unified pokeidle-deck repo with workflow and baseline files`
-- **Mudanças não commitadas na working tree?** `[x] Sim — Triagem PvP v2 + telemetria + testes validados (prontos para commit na branch feat/pvp-triage-v2)`
+- **Próxima IA a assumir:** `ChatGPT` ou `Antigravity` (ou Usuário para testar ao vivo no `pokeidle.io` e commitar/push)
+- **Data/Hora:** `2026-12-24 14:52`
+- **Branch atual:** `feat/pvp-triage-v2`
+- **Último commit base:** `d7085dc [antigravity] feat(pvp): upgrade PvP triage v2 with 18 passives, type matrix, modes and tests`
+- **Mudanças não commitadas na working tree?** `[x] Sim` (Sessões #004–#009 acumuladas na working tree; **65/65 testes verdes** e `PokeIdle-Demo3.exe` compilado e instalado com `BUILD_AND_INSTALL_OK`)
 
 ---
 
-## Contexto da Última Sessão
+## Contexto da Última Sessão (Sessão #009)
 
-- **Levantamento das regras reais do PvP do PokeIdle (`pokeidle.io` / `pokeidle.blog.br`):**
-  - Mapeadas todas as **18 passivas oficiais** (gatilhos de Reforço no t=0, Reativo e Rotação escalando com Speed, restrição de BST ≤ 500, regra de Dragão único no `Intimidate`, bônus de `Rain Dance` para aliados BST ≤ 500 + acúmulo com `Swarm`, HP 1,5× no PvP, compressão de nível `150*(nv/150)^0.45`, modos Ranqueado / Showdown Nv. 150 / Ginásio).
-- **O que foi alterado:**
-  - `PokeIdleMulti/pvp.js`: motor de triagem v2 mantendo 100% de compatibilidade com DOM/Shadow UI e `Demo.cs`:
-    - Catálogo completo das 18 passivas + normalização PT/EN de tipos e passivas.
-    - Sinergias e anti-sinergias reais (`Intimidate` exige ≤ 1 Dragão; `Rain Dance` + BST ≤ 500; `Rain Dance + Swarm`; `Swarm` até 4 Insetos; `Assurance` + `%HP`/DoT; `Rock Smash`; `Freeze`; `Charm`; `Whirlwind`; `Recover`; `Dig`; retorno decrescente para auras/debuffs duplicados).
-    - Matriz completa de efetividade dos 18 tipos (penaliza fraquezas compartilhadas em 3+ peças com mitigação por resistências e exibe alertas na UI; bonifica cobertura ofensiva).
-    - 3 modos de recomendação (`ranqueado`, `showdown`, `ginasio` com espécies únicas obrigatórias) + `atual`.
-    - Pré-triagem estratificada (até 96 peças preservando passivas raras, frentes, longo alcance e núcleos `Swarm`/`Rain Dance`) + beam search com sementes de arquétipo, sem mutar os objetos de entrada.
-    - Posicionamento tático por papel (tanques `rocky_helmet`/`iron_defense`/`dig` no centro da fila 1; auras à distância 1 fileira atrás; fallback seguro contra overflow).
-  - `PokeIdleMulti/historico.js`: agora vincula o resumo da `ultimaMontagem` às partidas registradas em `.pvp-hist-linha[data-partida]` e captura campos opcionais extras de `eu.pokemons` (`bst`, `qualidade`, `refino`, `zMove`, `tmAoe`).
-  - `tests/pvp.test.js`: suíte automatizada em Node.js (`node:test`) cobrindo 10 cenários críticos.
-- **O que já está funcionando:**
-  - `node --check` limpo em `pvp.js`, `historico.js` e `ao2.js`.
-  - 10/10 testes passando em `tests/pvp.test.js` (~160ms para coleção de 500 peças).
-- **O que ainda precisa de validação no jogo real (`pokeidle.io`):**
-  - Recompilar `PokeIdle-Demo2.exe` no Windows (o executável atual na raiz ainda embute a versão anterior).
-  - Confirmar no DOM do editor os slugs exatos de `data-pas` para `rain_dance`, `whirlwind`, `charm` e `dig`, e verificar se `.tbu-card-poder` já reflete `nivelPvP` ou nível bruto.
+1. **Conclusão do Build & Deploy Demo 3 (`scripts/build-demo3.sh` -> `PokeIdle-Demo3.exe`):**
+   - Executado `bash scripts/build-demo3.sh`, compilando `PokeIdle-Demo3.exe` (`330.240` bytes, 9 recursos embutidos atualizados), rodando `./PokeIdle-Demo3.exe /instalar`, `./PokeIdle-Demo3.exe /verificar` e `node --check /mnt/d/PokeIdleMulti/extensions/Extensao_20261116215535/comparador-hunt.js` (`BUILD_AND_INSTALL_OK`).
+2. **Auto-Listagem (Venda Automática) de Pokémon Simultânea no RMT Auto + Filtro Oficial de Nota ≥ 3,5 + Leitura da Coleção (`extensions/rmt-auto/src/{core,hook,engine,ui}.js`, `tests/rmt.test.js`):**
+   - Protocolo real validado diretamente no cliente oficial `pokeidle.io/app.js` + `shared/{nota-pokemon,refino-stats}.mjs`:
+     - **Correção crítica da Coleção:** no `pokeidle.io`, `estado.eu.automation.pokemonTravado` representa a **Coleção** (para onde os Pokémon `3,5+` vão automaticamente via auto-coleção, ver `localDoPokemon` / `conjuntoColecaoCliente` em `app.js`). Antes, `hook.js` tratava `pokemonTravado` como `favoritosIds` bloqueado por `protegerFavoritos`, o que escondia todos os `3,5+` da Coleção e deixava só os `< 3,5` do Depot! Agora `colecaoIds` é separado de `favoritosIds`/`vitrineIds` (que protegem apenas **Vitrine/Coroa/Medalha**), a Auto-Listagem olha **Coleção + Depot por padrão** (`local: 'todos'`, com seletor opcional `Origem`: `Coleção + Depot`, `Só Coleção`, `Só Depot`), e o painel mostra `Box: N · Col: M`.
+     - **Validação local exata de Nota ≥ 3,5 (`MERCADO_POKEMON_MIN = { level: 50, nota: 3.5 }`):** `core.js` porta a fórmula oficial `calcularNotaPokemon` / `notaDoPokemon` (com `basesComRefino`, `EXPO_QUALIDADE`, `BONUS_POTENCIA`, `limitesScoreEspecie` e `notaAncestrais`) e `hook.js` carrega sob demanda (`garantirEspecies()`) as bases das espécies de `/assets/creatures*.json`. Pokémon comuns com nota `< 3.5` (ou sem IV/nota) são bloqueados **antes** de enviar `market.criar` e não aparecem na prévia. Shiny, P5 e Lendário mantêm a isenção oficial do servidor (`pokemonForaDaFaixa`).
+     - Também adicionado campo opcional **`Nota mín.`** (`notaMin`, ex.: `4,0`) na regra de listagem e na aba **Listar**, além de exibição da nota nos exemplos da prévia e nos logs de anúncio.
+   - Demais travas e funcionamento simultâneo: Shiny só em `orb`, preço mínimo `>= 2`, taxa diária (`welcome.mercado.taxaDiaria`) vs `goldFloor`, bloqueio de ativo/starter/XP Share/skin/time/casas/PvP/vitrine/coroa, loop único compartilhado (`config.ativo || config.vendaAtiva`) operando Auto-Compra + Auto-Listagem simultaneamente inclusive em Modo Ultra Economia (`⚡ ULTRA`), sem consumir o cooldown de 5s de `market.listar`.
 
 ---
 
@@ -42,33 +32,29 @@
 
 | Arquivo | Tipo de mudança | Observação |
 | :--- | :--- | :--- |
-| `PokeIdleMulti/pvp.js` | `modificado` | Motor de Triagem PvP v2 (18 passivas, matriz de tipos, modos, sementes, posicionamento por papel e alertas na UI) |
-| `PokeIdleMulti/historico.js` | `modificado` | Vincula última formação montada às partidas registradas e coleta atributos extras se disponíveis |
-| `tests/pvp.test.js` | `criado` | Suíte de 10 testes automatizados (Node.js built-in `node:test`) |
-| `workflow/DECISIONS.md` | `modificado` | Adicionada ADR-003 (Triagem PvP v2) |
-| `workflow/BOARD.md` | `modificado` | Atualizado progresso da Fase 1 e Fase 2 |
-| `workflow/SESSION_LOG.md` | `modificado` | Registrada Sessão #003 |
+| `extensions/rmt-auto/src/{core,hook,engine,ui}.js` | `modificado` | Auto-Listagem simultânea (`market.criar`/`market.meus`), **Coleção sempre incluída** (`colecaoIds` separado de `Vitrine/Coroa` + seletor `Origem`), fórmula oficial de **Nota ≥ 3,5** (`calcularNotaPokemon`/`notaDoPokemon` + bases lazy) e filtro `Nota mín.` |
+| `tests/rmt.test.js` | `modificado` | +9 testes cobrindo Auto-Listagem, nota oficial `>= 3,5`, Coleção (`pokemonTravado`) elegível vs Vitrine protegida, filtro `local` e execução simultânea sob Modo Ultra Economia (RMT **33/33** -> suíte total **65/65**) |
+| `PokeIdle-Demo3.exe` | `recompilado` | `330.240` bytes (9 recursos embutidos atualizados, instalado e verificado em `D:\PokeIdleMulti`) |
+| `workflow/{DECISIONS,BOARD,HANDOFF,SESSION_LOG}.md` | `modificado` | Atualizada ADR-009 e Sessão #009 |
 
 ---
 
 ## Validações Executadas
 
-- Comando(s) rodado(s):
-  - `node --check PokeIdleMulti/pvp.js && node --check PokeIdleMulti/historico.js && node --check PokeIdleMulti/ao2.js`
-  - `node --test tests/pvp.test.js`
-- Resultado: **PASSOU** (10/10 testes, 0 falhas, 380ms total; 500 peças triadas em ~160ms).
+- **Sintaxe JS (`node --check`):** `ao2.js`, `historico.js`, `pvp.js`, `fps.js`, `shiny.js`, `extensions/rmt-auto/src/{core,hook,engine,ui}.js` — **OK (9/9)**.
+- **Suíte Node (`node --test tests/pvp.test.js tests/deck.test.js tests/rmt.test.js tests/fps.test.js tests/shiny.test.js`):** **PASSOU 65/65** (`0` falhas, `~759ms`).
+- **Build + Deploy Windows (`bash scripts/build-demo3.sh`):** **PASSOU (`BUILD_AND_INSTALL_OK`)** — `PokeIdle-Demo3.exe` (`330.240` bytes), `/instalar`, `/verificar` e `node --check` no `comparador-hunt.js` implantado todos com exit code `0`.
 
 ---
 
-## Próximo Passo Exato para a Próxima IA (`ChatGPT` / `Antigravity`)
+## Próximo Passo Exato para a Próxima IA (`ChatGPT` / `Antigravity`) ou Usuário
 
-1. Criar a branch `feat/pvp-triage-v2` (fora do sandbox restrito de `.git`) e commitar as alterações com `[antigravity] feat(pvp): upgrade PvP triage v2 with 18 passives, type matrix, modes and tests`.
-2. No Windows, recompilar o empacotador (`Demo.cs` → `PokeIdle-Demo2.exe`) embutindo os novos `historico.js` e `pvp.js`, ou testar diretamente no editor PvP do `pokeidle.io`.
-3. Exportar um `deck-*.json` pelo botão **Exportar dados** (e checar `data-pas` / `.tbu-card-poder` no jogo) para calibrar os pesos reais da triagem com taxa de vitória observada.
+1. **Testar ao vivo no `pokeidle.io`:** reiniciar o Deck pelo atalho `PokeIdle Demo 3.lnk` e validar na aba **Listar** do `RMT` que `Col: M` aparece preenchido, Pokémon `3,5+` da **Coleção** aparecem na prévia e são listados automaticamente, e Pokémon `< 3,5` do Depot não são mais tentados — simultaneamente à Auto-Compra (inclusive com `⚡ ULTRA`).
+2. **Revisar e commitar** na branch `feat/pvp-triage-v2` e fazer push para o GitHub (`tauanrfarias/pokeidle-deck`).
 
 ---
 
 ## Atenções / Riscos / Bloqueios
 
-- `PokeIdle-Demo2.exe` ainda não foi recompilado (Linux sem compilador WinForms/.NET Desktop no sandbox) — precisa ser recompilado no Windows para refletir as mudanças de `pvp.js` e `historico.js` no executável.
-- O repositório remoto `tauanrfarias/pokeidle-deck` no GitHub ainda aguarda criação para o primeiro `git push -u origin main`.
+- **Segurança em produção:** tanto **Comprar** quanto **Listar** iniciam **Pausados** por padrão e todas as proteções (`protegerTime`, `protegerPvp`, `protegerFavoritos` [Vitrine/Coroa], `protegerShiny`, `protegerLendario`) iniciam **Ligadas**.
+- **Fallback preservado:** `PokeIdle-Demo2.exe`, `PokeIdle Demo 2.lnk`, `PokeIdle-RMT.exe` e `PokeIdle RMT Auto.lnk` não foram alterados. Para reverter a qualquer momento, basta abrir `PokeIdle Demo 3.lnk` e clicar em **NÃO**.

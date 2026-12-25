@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "PokeIdle RMT Auto",
+  "short_name": "RMT Auto",
+  "version": "1.0.0",
+  "description": "Compra automática configurável no Mercado da Comunidade (RMT) do PokeIdle para Pokémon e Itens (Ouro ou Gemas), com trava de saldo mínimo, limite por regra e fila de retenção.",
+  "content_scripts": [
+    {
+      "matches": ["https://pokeidle.io/*"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "js": [
+        "src/core.js",
+        "src/hook.js",
+        "src/engine.js",
+        "src/ui.js"
+      ]
+    }
+  ]
+}

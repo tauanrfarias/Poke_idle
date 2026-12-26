@@ -566,3 +566,264 @@ test('encontrarUpgradesRmt: rejeita downgrades, escolhe troca ótima, respeita m
   assert.ok(vagaLivre[0].deltaNota > 0 && vagaLivre[0].deltaPoder === 12500);
 });
 
+test('varrerMercadoRmt: paginação completa até total, deduplicação de IDs em movimento, cache inicial e upgrade em página profunda', async () => {
+  const timeBase = [
+    peca('b1', { especie: 'steelix', poder: 10000, tipos: ['STEEL', 'GROUND'], pas: 'iron_defense', alc: 1, bst: 510 }),
+    peca('b2', { especie: 'blastoise', poder: 10000, tipos: ['WATER'], pas: '', alc: 2, bst: 530 }),
+    peca('b3', { especie: 'jolteon', poder: 10000, tipos: ['ELECTRIC'], pas: 'paralyze', alc: 3, bst: 525 }),
+    peca('b4', { especie: 'alakazam', poder: 10000, tipos: ['PSYCHIC'], pas: '', alc: 3, bst: 500 }),
+    peca('b5', { especie: 'rattata', poder: 6000, tipos: ['NORMAL'], pas: '', alc: 1, bst: 253 })
+  ];
+
+  const paginasMock = {
+    0: [
+      { id: 101, tipo: 'pokemon', moeda: 'gold', preco: 3000, vendedorId: 2, ficha: { nome: 'Fraco0A', speciesId: 'pidgey', level: 80, poder: 4000, tipos: ['NORMAL', 'FLYING'], bst: 251, alc: 2 } },
+      { id: 102, tipo: 'pokemon', moeda: 'gold', preco: 4000, vendedorId: 2, ficha: { nome: 'Fraco0B', speciesId: 'spearow', level: 85, poder: 4500, tipos: ['NORMAL', 'FLYING'], bst: 262, alc: 2 } }
+    ],
+    1: [
+      // ID 102 repetido por deslocamento de página + item sem id (fallback chave composta)
+      { id: 102, tipo: 'pokemon', moeda: 'gold', preco: 4000, vendedorId: 2, ficha: { nome: 'Fraco0B', speciesId: 'spearow', level: 85, poder: 4500, tipos: ['NORMAL', 'FLYING'], bst: 262, alc: 2 } },
+      { tipo: 'pokemon', moeda: 'gold', preco: 5500, vendedorId: 3, ficha: { nome: 'SemIdComp', speciesId: 'eevee', level: 90, poder: 5000, tipos: ['NORMAL'], bst: 325, alc: 2 } }
+    ],
+    2: [
+      // Upgrade real escondido somente na página 2 (índice 2)
+      { id: 301, tipo: 'pokemon', moeda: 'gold', preco: 18000, vendedorId: 4, ficha: { nome: 'Scizor Profundo', speciesId: 'scizor', level: 175, poder: 15500, tipos: ['BUG', 'STEEL'], passiva: 'swarm', bst: 500, alc: 1 } },
+      // Duplicata sem id igual à da pág 1 -> deve deduplicar por chave composta
+      { tipo: 'pokemon', moeda: 'gold', preco: 5500, vendedorId: 3, ficha: { nome: 'SemIdComp', speciesId: 'eevee', level: 90, poder: 5000, tipos: ['NORMAL'], bst: 325, alc: 2 } }
+    ]
+  };
+
+  const chamadas = [];
+  const eventosPagina = [];
+  const buscarMock = async (pedido) => {
+    chamadas.push(pedido);
+    const linhas = paginasMock[pedido.pagina] || [];
+    return { ok: true, linhas, total: 6, pagina: pedido.pagina, moeda: pedido.moeda };
+  };
+
+  const anunciosIniciais = [
+    { id: 90, tipo: 'pokemon', moeda: 'gold', preco: 2000, vendedorId: 9, ficha: { nome: 'CacheVitrine', speciesId: 'zubat', level: 70, poder: 3200, tipos: ['POISON', 'FLYING'], bst: 245, alc: 2 } },
+    { id: 101, tipo: 'pokemon', moeda: 'gold', preco: 3500, vendedorId: 2, ficha: { nome: 'Fraco0A Desatualizado', speciesId: 'pidgey', level: 80, poder: 4000, tipos: ['NORMAL', 'FLYING'], bst: 251, alc: 2 } }
+  ];
+
+  const res = await pvp.varrerMercadoRmt(buscarMock, {
+    moedas: [{ moeda: 'gold', max: 20000, label: 'Ouro' }],
+    escopo: 'completo',
+    anunciosIniciais,
+    onPagina: (ev) => eventosPagina.push({ pagina: ev.pagina, totalPaginas: ev.totalPaginas, qtd: ev.todosAnuncios.length, area: ev.area })
+  });
+
+  // Consultou todas as 3 páginas (0, 1, 2) sem precisar de áreas extras pois não truncou
+  assert.deepEqual(chamadas.map(c => c.pagina), [0, 1, 2]);
+  assert.ok(chamadas.every(c => c.aguardarCooldown === true && c.moeda === 'gold' && c.precoMax === 20000));
+  assert.equal(res.paginasConsultadas, 3);
+  assert.equal(res.truncado, false);
+  assert.equal(res.cancelado, false);
+  assert.deepEqual(res.erros, []);
+  assert.equal(res.totalServidorPorMoeda.gold, 6);
+  assert.equal(eventosPagina.length, 3);
+  assert.deepEqual(eventosPagina.map(e => e.totalPaginas), [3, 3, 3]);
+
+  // Deduplicação: 90 (cache) + 101 (atualizado) + 102 + SemIdComp + 301 = 5 únicos
+  assert.equal(res.anuncios.length, 5);
+  const atualizado101 = res.anuncios.find(a => a.id === 101);
+  assert.equal(atualizado101.preco, 3000, 'Anúncio ao vivo deve atualizar entrada antiga do cache');
+
+  // Upgrade encontrado somente na página 2 aparece em encontrarUpgradesRmt
+  const upgrades = pvp.encontrarUpgradesRmt(timeBase, res.anuncios, {
+    modo: 'ranqueado', moeda: 'gold', saldoGold: 20000, meuId: 1
+  });
+  assert.equal(upgrades.length, 1);
+  assert.equal(upgrades[0].anuncioId, 301);
+  assert.equal(upgrades[0].nome, 'Scizor Profundo');
+});
+
+test('varrerMercadoRmt: varredura multi-área (soP5, soMega, soLendario, soShiny em orb e fortes) em truncamento e modo rápido', async () => {
+  const timeBase = [
+    peca('m1', { especie: 'steelix', poder: 10000, tipos: ['STEEL', 'GROUND'], pas: 'iron_defense', alc: 1, bst: 510 }),
+    peca('m2', { especie: 'blastoise', poder: 10000, tipos: ['WATER'], pas: '', alc: 2, bst: 530 }),
+    peca('m3', { especie: 'jolteon', poder: 10000, tipos: ['ELECTRIC'], pas: 'paralyze', alc: 3, bst: 525 }),
+    peca('m4', { especie: 'alakazam', poder: 10000, tipos: ['PSYCHIC'], pas: '', alc: 3, bst: 500 }),
+    peca('m5', { especie: 'rattata', poder: 6000, tipos: ['NORMAL'], pas: '', alc: 1, bst: 253 })
+  ];
+
+  const chamadas = [];
+  const buscarMock = async (pedido) => {
+    chamadas.push(pedido);
+    if (pedido.ordem === 'fortes') {
+      // Simula servidor sem suporte à ordenação 'fortes' -> não deve quebrar a varredura
+      return { ok: false, linhas: [], erro: 'ordem fortes indisponivel', origem: 'erro' };
+    }
+    if (pedido.soP5) {
+      return {
+        ok: true, total: 1, pagina: 0, moeda: pedido.moeda,
+        linhas: pedido.moeda === 'gold'
+          ? [{ id: 501, tipo: 'pokemon', moeda: 'gold', preco: 19000, vendedorId: 2, ficha: { nome: 'Garchomp P5', speciesId: 'garchomp', level: 180, poder: 16500, potencia: 5, tipos: ['DRAGON', 'GROUND'], passiva: 'intimidate', bst: 600, alc: 1 } }]
+          : []
+      };
+    }
+    if (pedido.soMega) {
+      return {
+        ok: true, total: 1, pagina: 0, moeda: pedido.moeda,
+        linhas: pedido.moeda === 'gold'
+          ? [{ id: 502, tipo: 'pokemon', moeda: 'gold', preco: 19500, vendedorId: 3, ficha: { nome: 'Mega Gardevoir', speciesId: 'gardevoir', level: 175, poder: 16000, tipos: ['PSYCHIC', 'FAIRY'], passiva: 'charm', bst: 618, alc: 3 } }]
+          : []
+      };
+    }
+    if (pedido.soLendario) {
+      return {
+        ok: true, total: 1, pagina: 0, moeda: pedido.moeda,
+        linhas: pedido.moeda === 'gold'
+          ? [{ id: 503, tipo: 'pokemon', moeda: 'gold', preco: 20000, vendedorId: 4, ficha: { nome: 'Zapdos Lend', speciesId: 'zapdos', level: 180, poder: 17000, lendario: true, tipos: ['ELECTRIC', 'FLYING'], bst: 580, alc: 4 } }]
+          : []
+      };
+    }
+    if (pedido.soShiny) {
+      return {
+        ok: true, total: 1, pagina: 0, moeda: pedido.moeda,
+        linhas: [{ id: 601, tipo: 'pokemon', moeda: 'orb', preco: 30, vendedorId: 5, ficha: { nome: 'Shiny Politoed', speciesId: 'politoed', level: 175, poder: 15800, shiny: true, tipos: ['WATER'], passiva: 'rain_dance', bst: 500, alc: 3 } }]
+      };
+    }
+    // Vitrine geral truncada (total 100, mas maxPaginas=2 só mostra fracos)
+    const baseId = (pedido.moeda === 'orb' ? 2000 : 1000) + pedido.pagina * 10;
+    return {
+      ok: true, total: 100, pagina: pedido.pagina, moeda: pedido.moeda,
+      linhas: [
+        { id: baseId + 1, tipo: 'pokemon', moeda: pedido.moeda, preco: 10, vendedorId: 8, ficha: { nome: 'Fraco' + baseId, speciesId: 'caterpie', level: 55, poder: 3000, tipos: ['BUG'], bst: 195, alc: 1 } },
+        { id: baseId + 2, tipo: 'pokemon', moeda: pedido.moeda, preco: 12, vendedorId: 8, ficha: { nome: 'FracoB' + baseId, speciesId: 'weedle', level: 55, poder: 3100, tipos: ['BUG'], bst: 195, alc: 1 } }
+      ]
+    };
+  };
+
+  const res = await pvp.varrerMercadoRmt(buscarMock, {
+    moedas: [
+      { moeda: 'gold', max: 20000, label: 'Ouro' },
+      { moeda: 'orb', max: 40, label: 'Gemas' }
+    ],
+    escopo: 'completo',
+    maxPaginas: 2
+  });
+
+  assert.equal(res.truncado, true);
+  assert.ok(res.areasConsultadas.includes('gold:vitrine'));
+  assert.ok(res.areasConsultadas.includes('gold:soP5'));
+  assert.ok(res.areasConsultadas.includes('gold:soMega'));
+  assert.ok(res.areasConsultadas.includes('gold:soLendario'));
+  assert.ok(!res.areasConsultadas.includes('gold:soShiny'), 'Ouro não deve varrer área soShiny');
+  assert.ok(res.areasConsultadas.includes('orb:soShiny'), 'Gemas deve varrer área soShiny');
+  // Falhas em 'fortes' registradas sem abortar nem perder resultados
+  assert.equal(res.erros.length, 2);
+  assert.ok(res.erros.every(e => e.area === 'fortes'));
+
+  const upgrades = pvp.encontrarUpgradesRmt(timeBase, res.anuncios, {
+    modo: 'ranqueado', moeda: 'ambos', saldoGold: 20000, saldoOrb: 40, meuId: 1
+  });
+  const ids = upgrades.map(u => u.anuncioId);
+  assert.ok(ids.includes(501), 'Upgrade oculto em soP5 deve ser descoberto');
+  assert.ok(ids.includes(502), 'Upgrade oculto em soMega deve ser descoberto');
+  assert.ok(ids.includes(503), 'Upgrade oculto em soLendario deve ser descoberto');
+  assert.ok(ids.includes(601), 'Upgrade oculto em soShiny (orb) deve ser descoberto');
+
+  // Modo rápido: limita vitrine a 3 páginas padrão + áreas P5/Mega/Lendário
+  const chamadasRapido = [];
+  const resRapido = await pvp.varrerMercadoRmt(async (pedido) => {
+    chamadasRapido.push(pedido);
+    if (pedido.soP5 || pedido.soMega || pedido.soLendario) {
+      return { ok: true, total: 1, pagina: 0, moeda: pedido.moeda, linhas: [] };
+    }
+    return {
+      ok: true, total: 200, pagina: pedido.pagina, moeda: pedido.moeda,
+      linhas: [{ id: 700 + pedido.pagina, tipo: 'pokemon', moeda: pedido.moeda, preco: 1000, vendedorId: 2, ficha: { nome: 'P' + pedido.pagina, speciesId: 'pidgey', level: 60, poder: 3000, tipos: ['NORMAL'], bst: 251, alc: 2 } }]
+    };
+  }, {
+    moedas: [{ moeda: 'gold', max: 20000 }],
+    escopo: 'rapido'
+  });
+
+  const paginasVitrineRapido = chamadasRapido.filter(c => !c.soP5 && !c.soMega && !c.soLendario).map(c => c.pagina);
+  assert.deepEqual(paginasVitrineRapido, [0, 1, 2]);
+  assert.ok(resRapido.areasConsultadas.includes('gold:soP5'));
+  assert.ok(resRapido.areasConsultadas.includes('gold:soMega'));
+  assert.ok(resRapido.areasConsultadas.includes('gold:soLendario'));
+});
+
+test('varrerMercadoRmt: cancelamento gracioso, parada por paginação estagnada e resiliência a erro parcial', async () => {
+  // 1. Cancelamento após página 1 mantém resultados parciais
+  let parar = false;
+  const chamadasCancel = [];
+  const resCancel = await pvp.varrerMercadoRmt(async (pedido) => {
+    chamadasCancel.push(pedido.pagina);
+    if (pedido.pagina === 1) parar = true;
+    return {
+      ok: true, total: 20, pagina: pedido.pagina, moeda: pedido.moeda,
+      linhas: [{ id: 800 + pedido.pagina, tipo: 'pokemon', moeda: pedido.moeda, preco: 5000, vendedorId: 2, ficha: { nome: 'C' + pedido.pagina, speciesId: 'scizor', level: 160, poder: 14000, tipos: ['BUG', 'STEEL'], bst: 500, alc: 1 } }]
+    };
+  }, {
+    moedas: [{ moeda: 'gold', max: 20000 }],
+    escopo: 'completo',
+    deveCancelar: () => parar
+  });
+
+  assert.equal(resCancel.cancelado, true);
+  assert.deepEqual(chamadasCancel, [0, 1]);
+  assert.deepEqual(resCancel.anuncios.map(a => a.id), [800, 801]);
+
+  // 2. Paginação estagnada (pág 1 repete somente IDs já vistos na pág 0) para sem consultar pág 2
+  const chamadasEstag = [];
+  const resEstag = await pvp.varrerMercadoRmt(async (pedido) => {
+    chamadasEstag.push(pedido.pagina);
+    return {
+      ok: true, total: 50, pagina: pedido.pagina, moeda: pedido.moeda,
+      linhas: [
+        { id: 901, tipo: 'pokemon', moeda: pedido.moeda, preco: 3000, vendedorId: 2, ficha: { nome: 'RepA', speciesId: 'eevee', level: 80, poder: 5000, tipos: ['NORMAL'], bst: 325, alc: 2 } },
+        { id: 902, tipo: 'pokemon', moeda: pedido.moeda, preco: 3500, vendedorId: 2, ficha: { nome: 'RepB', speciesId: 'eevee', level: 82, poder: 5100, tipos: ['NORMAL'], bst: 325, alc: 2 } }
+      ]
+    };
+  }, {
+    moedas: [{ moeda: 'gold', max: 20000 }],
+    escopo: 'completo'
+  });
+
+  assert.deepEqual(chamadasEstag, [0, 1], 'Deve parar imediatamente ao detectar página estagnada (>0 sem IDs novos)');
+  assert.equal(resEstag.anuncios.length, 2);
+
+  // 3. Erro parcial na página 2 mantém páginas 0 e 1 intactas e registra erro
+  const resErro = await pvp.varrerMercadoRmt(async (pedido) => {
+    if (pedido.pagina === 2) {
+      return { ok: false, linhas: [], origem: 'timeout', erro: 'Tempo esgotado na pág 2' };
+    }
+    return {
+      ok: true, total: 6, pagina: pedido.pagina, moeda: pedido.moeda,
+      linhas: [
+        { id: 950 + pedido.pagina * 2, tipo: 'pokemon', moeda: pedido.moeda, preco: 5000, vendedorId: 2, ficha: { nome: 'OkA' + pedido.pagina, speciesId: 'scizor', level: 160, poder: 14000, tipos: ['BUG', 'STEEL'], bst: 500, alc: 1 } },
+        { id: 951 + pedido.pagina * 2, tipo: 'pokemon', moeda: pedido.moeda, preco: 6000, vendedorId: 2, ficha: { nome: 'OkB' + pedido.pagina, speciesId: 'clefable', level: 160, poder: 13500, tipos: ['FAIRY'], bst: 483, alc: 3 } }
+      ]
+    };
+  }, {
+    moedas: [{ moeda: 'gold', max: 20000 }],
+    escopo: 'completo'
+  });
+
+  assert.equal(resErro.paginasConsultadas, 2);
+  assert.equal(resErro.anuncios.length, 4);
+  assert.equal(resErro.erros.length, 1);
+  assert.equal(resErro.erros[0].pagina, 2);
+  assert.match(resErro.erros[0].erro, /Tempo esgotado/);
+});
+
+test('contrato UI RMT (#rmt-escopo, #rmt-parar, read-only, cache pricer) e concatenação limpa com ao2 + historico + pvp + fps + shiny', () => {
+  const baseDir = path.join(__dirname, '..', 'PokeIdleMulti');
+  const pvpSrc = fs.readFileSync(path.join(baseDir, 'pvp.js'), 'utf8');
+
+  assert.ok(pvpSrc.includes('id="rmt-escopo"'), 'UI deve expor seletor #rmt-escopo');
+  assert.ok(pvpSrc.includes('value="completo"') && pvpSrc.includes('value="rapido"'), '#rmt-escopo deve oferecer modos completo e rapido');
+  assert.ok(pvpSrc.includes('id="rmt-parar"'), 'UI deve expor botão #rmt-parar');
+  assert.ok(pvpSrc.includes('registrarAnunciosPassivos?.'), 'Varredura deve alimentar cache passivo do pricer com optional chaining');
+  assert.ok(!pvpSrc.includes('market.comprar'), 'pvp.js deve ser estritamente somente leitura (nunca chamar market.comprar)');
+  assert.equal((pvpSrc.match(/setInterval\s*\(/g) || []).length, 1, 'pvp.js não deve introduzir novos timers de polling');
+
+  const combinado = ['ao2.js', 'historico.js', 'pvp.js', 'fps.js', 'shiny.js']
+    .map(f => fs.readFileSync(path.join(baseDir, f), 'utf8'))
+    .join('\n;\n');
+  assert.doesNotThrow(() => new vm.Script(combinado), 'Bundle concatenado ao2+historico+pvp+fps+shiny deve compilar sem erros de sintaxe');
+});

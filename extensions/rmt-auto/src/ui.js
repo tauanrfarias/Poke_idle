@@ -29,10 +29,12 @@
       button:disabled{opacity:.45;cursor:default}
       #abrir{position:fixed;right:8px;bottom:52%;z-index:2147483500;display:inline-flex;align-items:center;gap:6px;background:var(--bg);color:var(--tx);border:1px solid #2b4a4b;border-radius:999px;padding:7px 12px;box-shadow:0 3px 10px #0008;contain:layout style paint}
       #abrir:hover{background:var(--bg2);border-color:var(--ac)}
+      #abrir-precificador{position:fixed;left:8px;bottom:52%;z-index:2147483500;display:inline-flex;align-items:center;gap:6px;background:var(--bg);color:var(--tx);border:1px solid #2b4a4b;border-radius:999px;padding:7px 12px;box-shadow:0 3px 10px #0008;contain:layout style paint}
+      #abrir-precificador:hover{background:var(--bg2);border-color:var(--ac)}
       .dot{width:7px;height:7px;border-radius:50%;background:#5c728f;flex:none;display:inline-block}
       .dot.on{background:var(--ok)}
       .dot.warn{background:var(--warn)}
-      section{position:fixed;right:8px;top:5vh;z-index:2147483645;color:var(--tx);background:var(--bg);border:1px solid var(--bd2);border-radius:10px;box-shadow:0 4px 14px #0008;padding:11px;width:min(416px,calc(100vw - 16px));max-height:88vh;overflow:auto;text-align:left;font:12px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;font-variant-numeric:tabular-nums;contain:layout style paint;scrollbar-width:thin;scrollbar-color:var(--bd2) transparent}
+      section{position:fixed;right:8px;top:5vh;z-index:2147483645;color:var(--tx);background:var(--bg);border:1px solid var(--bd2);border-radius:10px;box-shadow:0 4px 14px #0008;padding:11px;width:min(540px,calc(100vw - 16px));max-height:88vh;overflow:auto;text-align:left;font:12px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;font-variant-numeric:tabular-nums;contain:layout style paint;scrollbar-width:thin;scrollbar-color:var(--bd2) transparent}
       header{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid var(--bd)}
       header strong{font-size:13px;display:flex;align-items:center;gap:6px;white-space:nowrap}
       #fechar{padding:3px 7px;line-height:1;font-size:14px;color:var(--tx2);background:transparent;border-color:transparent}
@@ -41,9 +43,18 @@
       .grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
       .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
       .grid4{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px}
-      .tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:7px}
-      .tab{background:var(--bg2);color:var(--tx2);border:1px solid var(--bd);padding:6px 8px;border-radius:7px;font-weight:700;text-align:center}
+      .rmt-shell{display:grid;grid-template-columns:118px minmax(0,1fr);gap:9px;align-items:start}
+      .rmt-sidebar{background:var(--bg2);border:1px solid var(--bd);border-radius:7px;padding:6px;display:flex;flex-direction:column;gap:5px;position:sticky;top:0}
+      .rmt-sidebar-hdr{font-size:10px;font-weight:700;color:var(--tx2);text-transform:uppercase;letter-spacing:.05em;padding:2px 4px;border-bottom:1px solid var(--bd)}
+      .rmt-nav{display:flex;flex-direction:column;gap:5px}
+      .rmt-main{min-width:0}
+      .tab{display:flex;align-items:center;justify-content:space-between;gap:4px;width:100%;background:#090f18;color:var(--tx2);border:1px solid var(--bd);padding:6px 7px;border-radius:6px;font-weight:700;font-size:11.5px;text-align:left}
       .tab.ativa{background:var(--acbg);color:var(--ac);border-color:#2b4a4b}
+      .tab-badge{font-size:10px;font-weight:700;padding:1px 5px;border-radius:999px;background:var(--bg2);border:1px solid var(--bd);color:var(--tx2);flex:none}
+      .tab.ativa .tab-badge{background:#090f18;border-color:#2b4a4b;color:var(--ac)}
+      .tab-exec{border-color:#234045}
+      .tab-run{font-size:9.5px;color:var(--ac);flex:none;line-height:1}
+      @media (max-width:480px){.rmt-shell{grid-template-columns:1fr}.rmt-sidebar{position:static}.rmt-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}}
       .card{background:var(--bg2);border:1px solid var(--bd);border-radius:7px;padding:8px;margin-bottom:7px}
       .card h4{margin:0 0 6px;font-size:10.5px;color:var(--tx2);text-transform:uppercase;letter-spacing:.04em}
       label{display:flex;flex-direction:column;gap:3px;font-size:10.5px;color:var(--tx2);min-width:0}
@@ -71,8 +82,31 @@
       .log-buy{color:#7dd3fc}.log-sell{color:var(--sell)}.log-ok{color:var(--ok)}.log-warn{color:var(--warn)}.log-info{color:var(--tx2)}
       .vazio{color:var(--tx2);font-size:11px;margin:4px 0}
       .hidden{display:none!important}
+      .p-col{display:flex;flex-direction:column;gap:5px;min-width:0}
+      .p-col-hdr{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:700;padding:4px 6px;border-radius:5px;background:#090f18;border:1px solid var(--bd)}
+      .p-col-hdr.orb{color:#7dd3fc;border-color:#1e3a5f}
+      .p-col-hdr.gold{color:var(--warn);border-color:#4d3b15}
+      .p-tier{display:flex;flex-direction:column;gap:3px;padding:6px;background:#090f18;border:1px solid var(--bd);border-radius:6px;min-width:0}
+      .p-tier-top{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:10px;color:var(--tx2)}
+      .p-tier-mid{display:flex;align-items:center;justify-content:space-between;gap:4px}
+      .p-val{font-size:12.5px;font-weight:700;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .p-val.vazio{font-size:11px;font-weight:400;color:var(--tx2);margin:0}
+      .p-conf{font-size:9.5px;font-weight:700;padding:1px 5px;border-radius:999px;border:1px solid var(--bd);text-transform:uppercase;flex:none}
+      .p-conf.alta{color:var(--ok);border-color:#26734d;background:#113322}
+      .p-conf.media{color:var(--warn);border-color:#664d16;background:#2b210b}
+      .p-conf.baixa{color:#fb923c;border-color:#6b3617;background:#2b170b}
+      .p-conf.sem_dados{color:var(--tx2);background:var(--bg2)}
+      .p-status{margin-top:6px;font-size:11px;color:var(--tx2)}
+      .p-status.ok{color:var(--ok)}.p-status.warn{color:var(--warn)}.p-status.err{color:var(--err)}
+      .p-comp-list{max-height:130px;overflow:auto;display:flex;flex-direction:column;gap:4px;scrollbar-width:thin;scrollbar-color:var(--bd2) transparent}
+      .p-comp-item{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 6px;background:#090f18;border:1px solid var(--bd);border-radius:5px;font-size:10.5px;content-visibility:auto;contain-intrinsic-size:auto 26px}
+      .p-sim{font-weight:700;padding:1px 5px;border-radius:4px;background:var(--bg2);border:1px solid var(--bd);flex:none}
+      .p-sim.s85{color:var(--ok);border-color:#26734d}.p-sim.s50{color:var(--warn);border-color:#664d16}.p-sim.s20{color:var(--tx2)}
+      .p-comp-attr{color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+      .p-comp-preco{font-weight:700;color:var(--tx);white-space:nowrap;flex:none}
     </style>
     <button id="abrir" title="Automação de compras e listagens do RMT"><span class="dot" id="dot-btn"></span><span id="lbl-btn">RMT</span></button>
+    <button id="abrir-precificador" title="Abrir e executar Precificador de Mercado"><span class="dot" id="dot-prec"></span><span>Precificador</span></button>
     <section hidden>
       <header>
         <strong><span class="dot" id="dot-hdr"></span>RMT · Auto</strong>
@@ -83,21 +117,27 @@
         </div>
       </header>
 
-      <div class="card">
-        <div class="row" style="justify-content:space-between">
-          <span class="pill" id="saldo-gold">Ouro: —</span>
-          <span class="pill" id="saldo-orb">Gemas: —</span>
-          <span class="pill" id="status-ws">Aguardando…</span>
-          <span class="pill pill-ultra hidden" id="ultra-badge" title="Modo Ultra Economia ativo — RMT continua operando via WebSocket">⚡ ULTRA</span>
-        </div>
-        <div id="gate-box" class="erro hidden"></div>
-        <div id="retencao-box" class="meta" style="margin-top:5px"></div>
-      </div>
+      <div class="rmt-shell">
+        <aside id="menu-lateral-rmt" class="rmt-sidebar" aria-label="Menu RMT">
+          <div class="rmt-sidebar-hdr">Menu</div>
+          <nav class="rmt-nav">
+            <button type="button" id="tab-comprar" class="tab ativa"><span>Comprar</span><span class="tab-badge" id="tab-n-comprar">0</span></button>
+            <button type="button" id="tab-listar" class="tab"><span>Listar</span><span class="tab-badge" id="tab-n-listar">0</span></button>
+            <button type="button" id="tab-precificar" class="tab tab-exec" title="Abrir e executar Precificador de Mercado"><span>Precificador</span><span class="tab-run" aria-hidden="true">▶</span></button>
+          </nav>
+        </aside>
 
-      <div class="tabs">
-        <button type="button" id="tab-comprar" class="tab ativa">Comprar (<span id="tab-n-comprar">0</span>)</button>
-        <button type="button" id="tab-listar" class="tab">Listar (<span id="tab-n-listar">0</span>)</button>
-      </div>
+        <div class="rmt-main">
+          <div class="card">
+            <div class="row" style="justify-content:space-between">
+              <span class="pill" id="saldo-gold">Ouro: —</span>
+              <span class="pill" id="saldo-orb">Gemas: —</span>
+              <span class="pill" id="status-ws">Aguardando…</span>
+              <span class="pill pill-ultra hidden" id="ultra-badge" title="Modo Ultra Economia ativo — RMT continua operando via WebSocket">⚡ ULTRA</span>
+            </div>
+            <div id="gate-box" class="erro hidden"></div>
+            <div id="retencao-box" class="meta" style="margin-top:5px"></div>
+          </div>
 
       <div id="painel-comprar">
         <div class="card">
@@ -263,6 +303,84 @@
         </div>
       </div>
 
+      <div id="painel-precificar" hidden>
+        <div class="card">
+          <div class="row" style="justify-content:space-between;margin-bottom:6px">
+            <h4 style="margin:0">Precificador de Mercado</h4>
+            <span class="meta" id="p-box-count">Box: 0</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:5px;margin-bottom:7px">
+            <input id="p-box-filtro" type="text" placeholder="Filtrar Pokémon da sua Box/Coleção…">
+            <select id="p-box-select">
+              <option value="">— Selecionar da Box ou digitar abaixo —</option>
+            </select>
+          </div>
+
+          <form id="form-precificar">
+            <div class="grid3" style="margin-bottom:6px">
+              <label>Nome / Espécie<input id="p-nome" type="text" required placeholder="Ex: Charizard"></label>
+              <label>Qualidade<input id="p-qualidade" type="text" inputmode="decimal" placeholder="0.8–1.8"></label>
+              <label>Potência
+                <select id="p-potencia">
+                  <option value="">—</option>
+                  <option value="1">P1</option>
+                  <option value="2">P2</option>
+                  <option value="3">P3</option>
+                  <option value="4">P4</option>
+                  <option value="5">P5</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="grid3" style="margin-bottom:6px">
+              <label>IV Total<input id="p-iv" type="number" min="6" max="192" placeholder="6–192"></label>
+              <label>Nível<input id="p-nivel" type="number" min="1" max="300" placeholder="1–300"></label>
+              <label>XP<input id="p-xp" type="number" min="0" placeholder="Opcional"></label>
+            </div>
+
+            <div id="p-ivs-detalhe" class="meta hidden" style="margin-bottom:5px"></div>
+
+            <div class="row" style="margin-bottom:7px">
+              <label class="chk"><input type="checkbox" id="p-shiny">Shiny</label>
+              <label class="chk"><input type="checkbox" id="p-lendario">Lendário</label>
+              <label class="chk"><input type="checkbox" id="p-mega">Mega</label>
+              <label class="chk"><input type="checkbox" id="p-outland">Outland</label>
+              <label class="chk" title="Compara apenas anúncios com o mesmo estado Shiny/Mega/Outland/Lendário"><input type="checkbox" id="p-variante" checked>Mesma variante</label>
+            </div>
+
+            <div class="row">
+              <button type="submit" id="p-btn-buscar" class="btn-prim" style="flex:1">Precificar (Ouro + Gemas)</button>
+              <button type="button" id="p-btn-forcar" title="Ignora cache e consulta o mercado ao vivo via WebSocket">Atualizar</button>
+            </div>
+            <div id="p-status" class="p-status">Informe um Pokémon ou escolha da Box para calcular as 6 médias.</div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h4>Médias de Mercado (Gemas · Ouro)</h4>
+          <div class="grid2">
+            <div class="p-col">
+              <div class="p-col-hdr orb"><span>Gemas (Orbs)</span><span class="meta" id="p-orb-total">0</span></div>
+              <div id="p-faixas-orb" class="p-col"></div>
+            </div>
+            <div class="p-col">
+              <div class="p-col-hdr gold"><span>Ouro (Coins)</span><span class="meta" id="p-gold-total">0</span></div>
+              <div id="p-faixas-gold" class="p-col"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row" style="justify-content:space-between;margin-bottom:4px">
+            <h4 style="margin:0">Comparáveis (<span id="p-n-comp">0</span>)</h4>
+            <span class="meta" id="p-comp-info"></span>
+          </div>
+          <div id="p-comparaveis" class="p-comp-list">
+            <div class="vazio">Nenhum comparável carregado ainda.</div>
+          </div>
+        </div>
+      </div>
+
       <div class="card" style="margin-bottom:0">
         <div class="row" style="justify-content:space-between;margin-bottom:4px">
           <h4 style="margin:0">Atividade Recente</h4>
@@ -270,15 +388,34 @@
         </div>
         <div id="logs" class="logs"></div>
       </div>
+        </div>
+      </div>
     </section>`;
 
     const $ = (s) => ui.querySelector(s);
-    const sec = $('section'), btnAbrir = $('#abrir'), dotBtn = $('#dot-btn'), dotHdr = $('#dot-hdr'), lblBtn = $('#lbl-btn');
+    const sec = $('section'), btnAbrir = $('#abrir'), btnAbrirPrec = $('#abrir-precificador'), dotBtn = $('#dot-btn'), dotPrec = $('#dot-prec'), dotHdr = $('#dot-hdr'), lblBtn = $('#lbl-btn');
     let abaAtiva = 'comprar';
     let catalogoAtual = [];
     let catalogoCarregado = 0;
     let timerRetencao = 0;
+    let rafBoxFiltro = 0;
     let ultimoEstado = null;
+    let boxSigAtual = '';
+    let boxBaseSigAtual = '';
+    let boxItensOrdenados = [];
+    let boxPorId = new Map();
+    let alvoBox = { id: null, speciesId: null, ivs: null, xpTotal: null, xpProximo: null, xpPct: null };
+    let consultandoPrecificador = false;
+    let consultaPrecificadorSeq = 0;
+    let ultimoRelatorioPricer = null;
+    let pricerInicializado = false;
+
+    const FAIXAS_UI = [
+      { key: 'faixa85', label: '≥85% · Idêntico' },
+      { key: 'faixa50', label: '≥50% · Similar' },
+      { key: 'faixa20', label: '≥20% · Amplo' },
+    ];
+    const CONF_LABEL = { alta: 'alta', media: 'média', baixa: 'baixa', sem_dados: '—' };
 
     function lerRascunhoVenda() {
       return {
@@ -323,13 +460,539 @@
       box.textContent = `${prev.total} Pokémon na sua box correspondem agora${exTxt}${taxaTxt}`;
     }
 
+    function cancelarRafBoxFiltro() {
+      if (rafBoxFiltro) {
+        cancelAnimationFrame(rafBoxFiltro);
+        rafBoxFiltro = 0;
+      }
+    }
+
+    function agendarFiltroBox() {
+      if (rafBoxFiltro || sec.hidden || document.hidden || abaAtiva !== 'precificar') return;
+      rafBoxFiltro = requestAnimationFrame(() => {
+        rafBoxFiltro = 0;
+        atualizarSeletorBox(true);
+      });
+    }
+
     function trocarAba(nova) {
-      abaAtiva = nova === 'listar' ? 'listar' : 'comprar';
+      abaAtiva = nova === 'listar' ? 'listar' : nova === 'precificar' ? 'precificar' : 'comprar';
+      if (abaAtiva !== 'precificar') cancelarRafBoxFiltro();
       $('#tab-comprar').classList.toggle('ativa', abaAtiva === 'comprar');
       $('#tab-listar').classList.toggle('ativa', abaAtiva === 'listar');
+      $('#tab-precificar').classList.toggle('ativa', abaAtiva === 'precificar');
       $('#painel-comprar').hidden = abaAtiva !== 'comprar';
       $('#painel-listar').hidden = abaAtiva !== 'listar';
-      if (abaAtiva === 'listar') atualizarPreviewVenda();
+      $('#painel-precificar').hidden = abaAtiva !== 'precificar';
+      if (abaAtiva === 'precificar') {
+        if (!pricerInicializado) {
+          pricerInicializado = true;
+          pintarResultadoPrecificador(ultimoRelatorioPricer);
+        }
+        atualizarSeletorBox();
+      } else if (!sec.hidden && !document.hidden && ultimoEstado) {
+        pintar(ultimoEstado);
+      } else if (abaAtiva === 'listar') {
+        atualizarPreviewVenda();
+      }
+    }
+
+    function extrairResumoBoxPk(pk) {
+      const pricer = ns.pricer;
+      if (pricer && typeof pricer.normalizarAlvo === 'function') {
+        return pricer.normalizarAlvo(pk);
+      }
+      const nome = String(pk?.nome || pk?.name || pk?.speciesId || '').trim();
+      const qRaw = Number(pk?.qualidade ?? pk?.quality ?? pk?.qual);
+      const qualidade = Number.isFinite(qRaw) && qRaw > 0 ? (qRaw > 10 ? qRaw / 100 : qRaw) : null;
+      const pRaw = Number(pk?.potencia ?? pk?.pot ?? pk?.power);
+      const potencia = Number.isFinite(pRaw) && pRaw > 0 ? Math.round(pRaw) : null;
+      const ivRaw = Number(pk?.ivTotal ?? pk?.iv ?? pk?.ivsTotal);
+      const ivTotal = Number.isFinite(ivRaw) && ivRaw > 0 ? Math.round(ivRaw) : null;
+      const level = Math.max(0, Math.floor(Number(pk?.level ?? pk?.nivel) || 0));
+      const xp = Math.max(0, Math.floor(Number(pk?.xp ?? pk?.exp ?? pk?.xpAtual) || 0));
+      return {
+        id: pk?.id ?? null,
+        speciesId: pk?.speciesId ?? null,
+        nome,
+        nomeNorm: core.normalizarTexto(nome),
+        level,
+        xp,
+        xpTotal: Number(pk?.xpTotal) > 0 ? Math.floor(Number(pk.xpTotal)) : null,
+        xpProximo: Number(pk?.xpProximo ?? pk?.xpNext ?? pk?.xpMax) > 0 ? Math.floor(Number(pk.xpProximo ?? pk.xpNext ?? pk.xpMax)) : null,
+        xpPct: Number(pk?.xpPct) >= 0 ? Number(pk.xpPct) : null,
+        qualidade,
+        temQualidade: qualidade != null,
+        potencia,
+        temPotencia: potencia != null,
+        ivTotal,
+        ivs: null,
+        temIv: ivTotal != null,
+        temIvsDetalhados: false,
+        shiny: !!pk?.shiny,
+        lendario: !!(pk?.lendario || pk?.mitico || core.ehPokemonLendario?.(pk)),
+        mega: !!(pk?.mega || core.ehPokemonMega?.(pk)),
+        outland: !!(pk?.outland || core.ehPokemonOutland?.(pk)),
+      };
+    }
+
+    function atualizarSeletorBox(forcar = false) {
+      if (sec.hidden || document.hidden || abaAtiva !== 'precificar') return;
+      const pks = typeof ns.hook?.pokemons === 'function' ? ns.hook.pokemons() : [];
+      const prot = typeof ns.hook?.protecoesConta === 'function' ? ns.hook.protecoesConta() : null;
+      const colIds = prot?.colecaoIds;
+      const activeId = prot?.activeId != null ? String(prot.activeId) : '';
+      const filtro = core.normalizarTexto($('#p-box-filtro').value);
+
+      let somaNv = 0;
+      let somaPot = 0;
+      let primeiroId = '';
+      let ultimoId = '';
+      for (let i = 0; i < pks.length; i++) {
+        const p = pks[i];
+        if (!p) continue;
+        if (!primeiroId) primeiroId = String(p.id ?? '');
+        ultimoId = String(p.id ?? '');
+        somaNv += Number(p.level) || 0;
+        somaPot += Number(p.potencia) || 0;
+      }
+      const baseSig = `${pks.length}|${colIds?.size || 0}|${activeId}|${primeiroId}|${ultimoId}|${somaNv}|${somaPot}`;
+      const sig = `${baseSig}|${filtro}`;
+      if (!forcar && sig === boxSigAtual) return;
+      boxSigAtual = sig;
+
+      if (baseSig !== boxBaseSigAtual) {
+        boxBaseSigAtual = baseSig;
+        $('#p-box-count').textContent = `Box: ${pks.length}`;
+        const todos = [];
+        boxPorId = new Map();
+
+        for (let i = 0; i < pks.length; i++) {
+          const pk = pks[i];
+          if (!pk || pk.id == null) continue;
+          const norm = extrairResumoBoxPk(pk);
+          const rotuloNome = norm.nome || (norm.speciesId != null ? `#${norm.speciesId}` : '');
+          if (!rotuloNome) continue;
+          const idStr = String(pk.id);
+          const ehEq = (pk.slot != null && Number(pk.slot) >= 0) || (activeId && idStr === activeId);
+          const ehCol = !ehEq && !!colIds?.has(idStr);
+          const tag = ehEq ? 'Eq' : ehCol ? 'Col' : 'Box';
+          const alvoBusca = `${norm.nomeNorm || core.normalizarTexto(rotuloNome)} ${tag.toLowerCase()} p${norm.potencia || ''} nv${norm.level} ${norm.shiny ? 'shiny' : ''}`;
+          const partes = [`${norm.shiny ? '★ ' : ''}${rotuloNome}`];
+          if (norm.level > 0) partes.push(`Nv ${norm.level}`);
+          if (norm.temPotencia) partes.push(`P${norm.potencia}`);
+          if (norm.temQualidade) partes.push(`Q ${norm.qualidade.toFixed(2)}`);
+          if (norm.temIv) partes.push(`IV ${norm.ivTotal}`);
+          const textoOpcao = `${partes.join(' · ')} [${tag}]`;
+          boxPorId.set(idStr, { pk, norm });
+          todos.push({ idStr, norm, rotuloNome, alvoBusca, textoOpcao });
+        }
+
+        todos.sort((a, b) => (
+          (a.norm.nomeNorm || a.rotuloNome).localeCompare(b.norm.nomeNorm || b.rotuloNome)
+          || (b.norm.level - a.norm.level)
+          || ((b.norm.potencia || 0) - (a.norm.potencia || 0))
+          || ((b.norm.ivTotal || 0) - (a.norm.ivTotal || 0))
+          || ((b.norm.qualidade || 0) - (a.norm.qualidade || 0))
+        ));
+        boxItensOrdenados = todos;
+      }
+
+      const sel = $('#p-box-select');
+      const valorAntes = sel.value;
+      const itens = filtro
+        ? boxItensOrdenados.filter((it) => it.alvoBusca.includes(filtro))
+        : boxItensOrdenados;
+
+      const frag = document.createDocumentFragment();
+      const optVazia = document.createElement('option');
+      optVazia.value = '';
+      optVazia.textContent = itens.length
+        ? `— Selecionar da Box (${itens.length}) ou digitar abaixo —`
+        : (pks.length ? '— Nenhum Pokémon encontrado para o filtro —' : '— Box vazia · preencha manualmente —');
+      frag.append(optVazia);
+
+      for (let i = 0; i < itens.length; i++) {
+        const it = itens[i];
+        const opt = document.createElement('option');
+        opt.value = it.idStr;
+        opt.textContent = it.textoOpcao;
+        frag.append(opt);
+      }
+      sel.replaceChildren(frag);
+      if (valorAntes && boxPorId.has(valorAntes)) sel.value = valorAntes;
+    }
+
+    function preencherFormComNorm(norm) {
+      const detEl = $('#p-ivs-detalhe');
+      alvoBox = {
+        id: norm.id ?? null,
+        speciesId: norm.speciesId ?? null,
+        ivs: norm.temIvsDetalhados ? { ...norm.ivs } : null,
+        xpTotal: norm.xpTotal ?? null,
+        xpProximo: norm.xpProximo ?? null,
+        xpPct: norm.xpPct ?? null,
+      };
+      $('#p-nome').value = norm.nome || (norm.speciesId != null ? String(norm.speciesId) : '');
+      $('#p-qualidade').value = norm.temQualidade ? String(norm.qualidade) : '';
+      $('#p-potencia').value = norm.temPotencia ? String(norm.potencia) : '';
+      $('#p-iv').value = norm.temIv ? String(norm.ivTotal) : '';
+      $('#p-nivel').value = norm.level > 0 ? String(norm.level) : '';
+      $('#p-xp').value = norm.xpTotal > 0 ? String(norm.xpTotal) : (norm.xp > 0 ? String(norm.xp) : '');
+      $('#p-shiny').checked = !!norm.shiny;
+      $('#p-lendario').checked = !!norm.lendario;
+      $('#p-mega').checked = !!norm.mega;
+      $('#p-outland').checked = !!norm.outland;
+      if (norm.temIvsDetalhados && norm.ivs) {
+        const v = norm.ivs;
+        detEl.textContent = `IVs 6-stat: HP ${v.hp} · Atk ${v.atk} · Def ${v.def} · SpA ${v.spAtk} · SpD ${v.spDef} · Spe ${v.speed}`;
+        detEl.classList.remove('hidden');
+      } else {
+        detEl.classList.add('hidden');
+        detEl.textContent = '';
+      }
+    }
+
+    function aplicarPokemonDaBox(idStr) {
+      const entry = boxPorId.get(idStr);
+      const detEl = $('#p-ivs-detalhe');
+      if (!entry) {
+        alvoBox = { id: null, speciesId: null, ivs: null, xpTotal: null, xpProximo: null, xpPct: null };
+        detEl.classList.add('hidden');
+        detEl.textContent = '';
+        return;
+      }
+      preencherFormComNorm(entry.norm);
+    }
+
+    function autoSelecionarPokemonPrecificador() {
+      if ($('#p-nome').value.trim()) return true;
+      atualizarSeletorBox();
+      const activeRaw = typeof ns.hook?.activeId === 'function'
+        ? ns.hook.activeId()
+        : (typeof ns.hook?.protecoesConta === 'function' ? ns.hook.protecoesConta()?.activeId : null);
+      const activeStr = activeRaw != null && activeRaw !== '' ? String(activeRaw) : '';
+      if (activeStr && boxPorId.has(activeStr)) {
+        $('#p-box-select').value = activeStr;
+        aplicarPokemonDaBox(activeStr);
+        return Boolean($('#p-nome').value.trim());
+      }
+      const pks = typeof ns.hook?.pokemons === 'function' ? ns.hook.pokemons() : [];
+      if (Array.isArray(pks) && pks.length) {
+        const ativoPk = activeStr ? pks.find((p) => p && String(p.id) === activeStr) : null;
+        const escolhido = ativoPk || pks.find((p) => p && (p.nome || p.name || p.speciesId != null));
+        if (escolhido) {
+          const idStr = escolhido.id != null ? String(escolhido.id) : '';
+          if (idStr && boxPorId.has(idStr)) {
+            $('#p-box-select').value = idStr;
+            aplicarPokemonDaBox(idStr);
+            return Boolean($('#p-nome').value.trim());
+          }
+          const norm = extrairResumoBoxPk(escolhido);
+          if (norm.nome || norm.speciesId != null) {
+            preencherFormComNorm(norm);
+            return Boolean($('#p-nome').value.trim());
+          }
+        }
+      }
+      if (boxItensOrdenados.length) {
+        const primeiroId = boxItensOrdenados[0].idStr;
+        $('#p-box-select').value = primeiroId;
+        aplicarPokemonDaBox(primeiroId);
+        return Boolean($('#p-nome').value.trim());
+      }
+      return false;
+    }
+
+    function acionarPrecificadorMenu(opcoes = {}) {
+      const { executar = true, forcar = false, alvo = null } = opcoes && typeof opcoes === 'object' ? opcoes : {};
+      trocarAba('precificar');
+      if (alvo != null) {
+        if (typeof alvo === 'string' || typeof alvo === 'number') {
+          const idStr = String(alvo);
+          if (boxPorId.has(idStr)) {
+            $('#p-box-select').value = idStr;
+            aplicarPokemonDaBox(idStr);
+          } else {
+            $('#p-box-select').value = '';
+            preencherFormComNorm(extrairResumoBoxPk({ nome: idStr }));
+          }
+        } else if (typeof alvo === 'object') {
+          const idStr = alvo.id != null ? String(alvo.id) : '';
+          if (idStr && boxPorId.has(idStr)) {
+            $('#p-box-select').value = idStr;
+            aplicarPokemonDaBox(idStr);
+          } else {
+            $('#p-box-select').value = '';
+            preencherFormComNorm(extrairResumoBoxPk(alvo));
+          }
+        }
+      } else {
+        autoSelecionarPokemonPrecificador();
+      }
+      if (executar && $('#p-nome').value.trim() && ns.pricer && typeof ns.pricer.precificarNoMercado === 'function' && !consultandoPrecificador) {
+        return executarPrecificacao(Boolean(forcar));
+      }
+      if (!$('#p-nome').value.trim()) $('#p-nome').focus();
+      return null;
+    }
+
+    function lerAlvoPrecificador() {
+      const nome = $('#p-nome').value.trim();
+      const qualidade = $('#p-qualidade').value.trim();
+      const potencia = $('#p-potencia').value.trim();
+      const ivRaw = $('#p-iv').value.trim();
+      const nivelRaw = $('#p-nivel').value.trim();
+      const xpRaw = $('#p-xp').value.trim();
+
+      const alvo = {
+        nome,
+        shiny: $('#p-shiny').checked,
+        lendario: $('#p-lendario').checked,
+        mega: $('#p-mega').checked,
+        outland: $('#p-outland').checked,
+      };
+      if (alvoBox.speciesId != null) alvo.speciesId = alvoBox.speciesId;
+      if (qualidade !== '') alvo.qualidade = qualidade;
+      if (potencia !== '') alvo.potencia = Number(potencia);
+      if (alvoBox.ivs) {
+        alvo.ivs = { ...alvoBox.ivs };
+      } else if (ivRaw !== '') {
+        alvo.ivTotal = Number(ivRaw);
+      }
+      if (nivelRaw !== '') alvo.level = Number(nivelRaw);
+      if (alvoBox.xpTotal != null && xpRaw === String(alvoBox.xpTotal)) {
+        alvo.xpTotal = alvoBox.xpTotal;
+      } else if (xpRaw !== '') {
+        alvo.xp = Number(xpRaw);
+      }
+      if (alvoBox.xpProximo != null) alvo.xpProximo = alvoBox.xpProximo;
+      if (alvoBox.xpPct != null) alvo.xpPct = alvoBox.xpPct;
+      return alvo;
+    }
+
+    function preencherListarComFaixa(moeda, preco, alvoRef) {
+      const norm = alvoRef || (ns.pricer?.normalizarAlvo ? ns.pricer.normalizarAlvo(lerAlvoPrecificador()) : null);
+      const nomeAlvo = norm?.nome || $('#p-nome').value.trim();
+      const nivelAlvo = Math.max(0, Math.floor(Number(norm?.level) || 0));
+      const potAlvo = norm?.temPotencia ? Math.max(0, Math.min(5, Math.floor(Number(norm.potencia) || 0))) : 0;
+      const moedaFinal = moeda === 'orb' ? 'orb' : 'gold';
+      const ehShiny = !!norm?.shiny;
+
+      trocarAba('listar');
+      $('#v-busca').value = nomeAlvo;
+      $('#v-moeda').value = moedaFinal;
+      $('#v-preco').value = String(Math.max(2, Math.round(Number(preco) || 2)));
+      $('#v-nivel-exato').value = '';
+      $('#v-nivel-min').value = String(nivelAlvo);
+      $('#v-nivel-max').value = '0';
+      $('#v-pot-min').value = String(potAlvo);
+      const potMaxAtual = Number($('#v-pot-max').value) || 0;
+      if (potMaxAtual > 0 && potMaxAtual < potAlvo) $('#v-pot-max').value = '0';
+      $('#v-shiny').checked = ehShiny;
+      $('#v-lendario').checked = !!norm?.lendario;
+      $('#v-mega').checked = !!norm?.mega;
+      if (potAlvo < 5) $('#v-p5').checked = false;
+      if (norm?.outland) $('#v-semout').checked = false;
+
+      const errEl = $('#form-venda-erro');
+      if (ehShiny && moedaFinal !== 'orb') {
+        errEl.textContent = 'Pokémon Shiny só pode ser anunciado em Gemas (orb) no PokéIdle. Use uma faixa de Gemas ou desmarque "Só Shiny".';
+        errEl.classList.remove('hidden');
+      } else {
+        errEl.textContent = '';
+        errEl.classList.add('hidden');
+      }
+      atualizarPreviewVenda();
+    }
+
+    function pintarFaixasMoeda(container, blocoMoeda, moeda, alvoRef) {
+      const icone = moeda === 'orb' ? '💎' : '🪙';
+      const frag = document.createDocumentFragment();
+
+      for (const def of FAIXAS_UI) {
+        const f = blocoMoeda?.[def.key] || null;
+        const conf = f?.confianca || 'sem_dados';
+        const temMedia = !!(f && Number(f.media) > 0);
+
+        const card = document.createElement('div');
+        card.className = 'p-tier';
+
+        const top = document.createElement('div');
+        top.className = 'p-tier-top';
+        const lbl = document.createElement('span');
+        lbl.textContent = def.label;
+        const badge = document.createElement('span');
+        badge.className = `p-conf ${conf}`;
+        badge.textContent = CONF_LABEL[conf] || '—';
+        top.append(lbl, badge);
+
+        const mid = document.createElement('div');
+        mid.className = 'p-tier-mid';
+        const val = document.createElement('span');
+        val.className = temMedia ? 'p-val' : 'p-val vazio';
+        val.textContent = temMedia ? `${fmt(f.media)} ${icone}` : 'Sem dados';
+        mid.append(val);
+
+        if (temMedia) {
+          const bt = document.createElement('button');
+          bt.type = 'button';
+          bt.className = 'btn-mini';
+          bt.textContent = 'Listar';
+          bt.title = alvoRef?.shiny && moeda !== 'orb'
+            ? `Preencher aba Listar com ${fmt(f.media)} ouro (aviso: Shiny só pode ser listado em Gemas)`
+            : `Preencher aba Listar com ${fmt(f.media)} ${moeda === 'orb' ? 'gemas' : 'ouro'}`;
+          bt.onclick = () => preencherListarComFaixa(moeda, f.media, alvoRef);
+          mid.append(bt);
+        }
+
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        if (f && f.amostra > 0) {
+          const faixaMinMax = f.min != null && f.max != null ? ` · ${fmt(f.min)}–${fmt(f.max)}` : '';
+          const outTxt = f.outliersRemovidos > 0 ? ` · -${f.outliersRemovidos} out` : '';
+          meta.textContent = `n=${f.amostra}${faixaMinMax}${outTxt}`;
+          if (f.outliersRemovidos > 0) {
+            meta.title = `${f.outliersRemovidos} outlier(s) filtrado(s) antes da média`;
+          }
+        } else {
+          meta.textContent = 'n=0';
+        }
+
+        card.append(top, mid, meta);
+        frag.append(card);
+      }
+
+      container.replaceChildren(frag);
+    }
+
+    function pintarResultadoPrecificador(rel) {
+      ultimoRelatorioPricer = rel;
+      $('#p-orb-total').textContent = String(rel?.gemas?.totalComparaveis || 0);
+      $('#p-gold-total').textContent = String(rel?.ouros?.totalComparaveis || 0);
+      pintarFaixasMoeda($('#p-faixas-orb'), rel?.gemas, 'orb', rel?.alvo);
+      pintarFaixasMoeda($('#p-faixas-gold'), rel?.ouros, 'gold', rel?.alvo);
+
+      const listaComp = $('#p-comparaveis');
+      const unidos = [
+        ...(Array.isArray(rel?.comparaveis?.gemas) ? rel.comparaveis.gemas : []),
+        ...(Array.isArray(rel?.comparaveis?.ouros) ? rel.comparaveis.ouros : []),
+      ].sort((a, b) => (
+        (b.similaridade?.score || 0) - (a.similaridade?.score || 0)
+        || (a.preco || 0) - (b.preco || 0)
+      ));
+
+      $('#p-n-comp').textContent = String(unidos.length);
+      $('#p-comp-info').textContent = rel
+        ? `${rel.totalMesmoNome || 0} mesma espécie · ${rel.totalAnalisados || 0} analisados`
+        : '';
+
+      const frag = document.createDocumentFragment();
+      if (!unidos.length) {
+        const d = document.createElement('div');
+        d.className = 'vazio';
+        d.textContent = rel ? 'Nenhum anúncio compatível encontrado no mercado.' : 'Nenhum comparável carregado ainda.';
+        frag.append(d);
+      } else {
+        for (const item of unidos) {
+          const el = document.createElement('div');
+          el.className = 'p-comp-item';
+          const pct = Math.round(item.similaridade?.percentual ?? ((item.similaridade?.score || 0) * 100));
+          const simSpan = document.createElement('span');
+          simSpan.className = `p-sim ${pct >= 85 ? 's85' : pct >= 50 ? 's50' : 's20'}`;
+          simSpan.textContent = `${pct}%`;
+
+          const f = item.ficha || {};
+          const attrs = [];
+          if (f.temQualidade && f.qualidade != null) attrs.push(`Q ${Number(f.qualidade).toFixed(2)}`);
+          if (f.temPotencia && f.potencia != null) attrs.push(`P${f.potencia}`);
+          if (f.temIv && f.ivTotal != null) attrs.push(`IV ${f.ivTotal}`);
+          if (f.level > 0) attrs.push(`Nv ${f.level}`);
+          if (f.xp > 0) attrs.push(`XP ${fmt(f.xp)}`);
+          else if (!(f.level > 0) && f.xpEfetivo > 0) attrs.push(`XP ${fmt(f.xpEfetivo)}`);
+
+          const attrSpan = document.createElement('span');
+          attrSpan.className = 'p-comp-attr';
+          attrSpan.textContent = attrs.join(' · ') || f.nome || '—';
+          attrSpan.title = `${f.nome || ''} · ${attrs.join(' · ')}`;
+
+          const precoSpan = document.createElement('span');
+          precoSpan.className = 'p-comp-preco';
+          precoSpan.textContent = `${fmt(item.preco)} ${item.moeda === 'orb' ? '💎' : '🪙'}`;
+
+          el.append(simSpan, attrSpan, precoSpan);
+          frag.append(el);
+        }
+      }
+      listaComp.replaceChildren(frag);
+    }
+
+    function setStatusPrecificador(texto, nivel = '') {
+      const el = $('#p-status');
+      el.className = nivel ? `p-status ${nivel}` : 'p-status';
+      el.textContent = texto;
+    }
+
+    async function executarPrecificacao(forcarAtualizacao = false) {
+      const pricer = ns.pricer;
+      if (!pricer || typeof pricer.precificarNoMercado !== 'function') {
+        setStatusPrecificador('Módulo Precificador indisponível nesta sessão.', 'err');
+        return;
+      }
+      const alvo = lerAlvoPrecificador();
+      if (!alvo.nome && alvo.speciesId == null) {
+        setStatusPrecificador('Informe o Nome / Espécie do Pokémon para precificar.', 'warn');
+        $('#p-nome').focus();
+        return;
+      }
+      if (consultandoPrecificador) return;
+      consultandoPrecificador = true;
+      const seq = ++consultaPrecificadorSeq;
+      const btBuscar = $('#p-btn-buscar');
+      const btForcar = $('#p-btn-forcar');
+      btBuscar.disabled = true;
+      btForcar.disabled = true;
+      setStatusPrecificador(forcarAtualizacao ? 'Consultando mercado ao vivo…' : 'Verificando cache e mercado…');
+
+      try {
+        const rel = await pricer.precificarNoMercado(alvo, {
+          forcarAtualizacao,
+          respeitarVariante: $('#p-variante').checked,
+          onProgresso: (p) => {
+            if (seq !== consultaPrecificadorSeq || sec.hidden || document.hidden) return;
+            const mTxt = p.moeda === 'orb' ? 'Gemas' : p.moeda === 'gold' ? 'Ouro' : 'Mercado';
+            if (p.etapa === 'cache') {
+              setStatusPrecificador(`Cache (${mTxt}): ${p.encontrados} anúncios…`);
+            } else if (p.etapa === 'consultando') {
+              setStatusPrecificador(`Consultando ${mTxt} (pág. ${p.pagina + 1}/${p.totalPaginas})… [${p.passo}/${p.totalPassos}]`);
+            }
+          },
+        });
+        if (seq !== consultaPrecificadorSeq) return;
+        pintarResultadoPrecificador(rel);
+
+        const origemTxt = rel.origemCache
+          ? 'Cache'
+          : (rel.fontes?.gold?.origem === 'cache' || rel.fontes?.orb?.origem === 'cache')
+            ? 'Parcial (WS + cache)'
+            : 'Ao vivo (WS)';
+        const resumo = `${origemTxt} · ${rel.totalMesmoNome} compatíveis (${rel.totalAnalisados} analisados) · ${hora(rel.geradoEm)}`;
+        if (Array.isArray(rel.erros) && rel.erros.length) {
+          const msgErro = rel.erros.map((e) => e.erro).filter(Boolean).join('; ');
+          setStatusPrecificador(`${resumo} · Aviso: ${msgErro}`, rel.totalMesmoNome > 0 ? 'warn' : 'err');
+        } else {
+          setStatusPrecificador(resumo, rel.totalMesmoNome > 0 ? 'ok' : 'warn');
+        }
+      } catch (err) {
+        if (seq !== consultaPrecificadorSeq) return;
+        setStatusPrecificador(`Erro ao precificar: ${err?.message || err}`, 'err');
+      } finally {
+        if (seq === consultaPrecificadorSeq) {
+          consultandoPrecificador = false;
+          btBuscar.disabled = false;
+          btForcar.disabled = false;
+        }
+      }
     }
 
     function sincronizarInputsProtecao(cfg) {
@@ -364,6 +1027,8 @@
       const algumOn = !!(config.ativo || config.vendaAtiva);
       const dotClasse = gates.length ? 'dot warn' : algumOn ? 'dot on' : 'dot';
       if (dotBtn.className !== dotClasse) dotBtn.className = dotClasse;
+      const dotPrecClasse = gates.length ? 'dot warn' : conectado ? 'dot on' : 'dot';
+      if (dotPrec.className !== dotPrecClasse) dotPrec.className = dotPrecClasse;
       const rotuloBtn = config.ativo && config.vendaAtiva
         ? 'RMT · C+V'
         : config.ativo
@@ -434,73 +1099,76 @@
           ? `Limite cheio (${st.pausaLimiteVendaSeg}s)`
           : `Listando a cada ${Math.round(config.intervaloVendaMs / 1000)}s${sufixoScan}`;
 
-      const lista = $('#lista-regras');
-      const fragRegras = document.createDocumentFragment();
-      if (!config.regras.length) {
-        const p = document.createElement('p');
-        p.className = 'vazio';
-        p.textContent = 'Nenhuma regra criada. Ex.: Pokémon ≤ 20.000 ouro.';
-        fragRegras.append(p);
-      } else {
-        for (const r of config.regras) {
-          const el = document.createElement('div');
-          el.className = 'regra' + (r.ativa ? '' : ' off');
-          const limTxt = r.maxCompras > 0 ? `${r.comprados}/${r.maxCompras}` : `${r.comprados}/∞`;
-          el.innerHTML = `
-            <div class="regra-top">
-              <div>
-                <div class="regra-desc"></div>
-                <div class="meta">Comprados: ${limTxt} · ${r.ativa ? 'Ativa' : 'Pausada'}</div>
-              </div>
-              <div class="row">
-                <button class="btn-mini bt-tog">${r.ativa ? 'Pausar' : 'Ativar'}</button>
-                <button class="btn-mini bt-rst" title="Zerar contador">Zerar</button>
-                <button class="btn-mini bt-del">×</button>
-              </div>
-            </div>`;
-          el.querySelector('.regra-desc').textContent = core.resumoRegra(r);
-          el.querySelector('.bt-tog').onclick = () => engine.alternarRegra(r.id);
-          el.querySelector('.bt-rst').onclick = () => engine.resetarContadorRegra(r.id);
-          el.querySelector('.bt-del').onclick = () => engine.removerRegra(r.id);
-          fragRegras.append(el);
+      if (abaAtiva === 'comprar') {
+        const lista = $('#lista-regras');
+        const fragRegras = document.createDocumentFragment();
+        if (!config.regras.length) {
+          const p = document.createElement('p');
+          p.className = 'vazio';
+          p.textContent = 'Nenhuma regra criada. Ex.: Pokémon ≤ 20.000 ouro.';
+          fragRegras.append(p);
+        } else {
+          for (const r of config.regras) {
+            const el = document.createElement('div');
+            el.className = 'regra' + (r.ativa ? '' : ' off');
+            const limTxt = r.maxCompras > 0 ? `${r.comprados}/${r.maxCompras}` : `${r.comprados}/∞`;
+            el.innerHTML = `
+              <div class="regra-top">
+                <div>
+                  <div class="regra-desc"></div>
+                  <div class="meta">Comprados: ${limTxt} · ${r.ativa ? 'Ativa' : 'Pausada'}</div>
+                </div>
+                <div class="row">
+                  <button class="btn-mini bt-tog">${r.ativa ? 'Pausar' : 'Ativar'}</button>
+                  <button class="btn-mini bt-rst" title="Zerar contador">Zerar</button>
+                  <button class="btn-mini bt-del">×</button>
+                </div>
+              </div>`;
+            el.querySelector('.regra-desc').textContent = core.resumoRegra(r);
+            el.querySelector('.bt-tog').onclick = () => engine.alternarRegra(r.id);
+            el.querySelector('.bt-rst').onclick = () => engine.resetarContadorRegra(r.id);
+            el.querySelector('.bt-del').onclick = () => engine.removerRegra(r.id);
+            fragRegras.append(el);
+          }
         }
-      }
-      lista.replaceChildren(fragRegras);
-
-      const listaVenda = $('#lista-regras-venda');
-      const fragVenda = document.createDocumentFragment();
-      if (!regrasVenda.length) {
-        const p = document.createElement('p');
-        p.className = 'vazio';
-        p.textContent = 'Nenhuma regra de listagem. Ex.: Todos Nv 100 por 50.000 ouro.';
-        fragVenda.append(p);
-      } else {
-        for (const r of regrasVenda) {
-          const el = document.createElement('div');
-          el.className = 'regra' + (r.ativa ? '' : ' off');
-          const limTxt = r.maxListagens > 0 ? `${r.listados}/${r.maxListagens}` : `${r.listados}/∞`;
-          el.innerHTML = `
-            <div class="regra-top">
-              <div>
-                <div class="regra-desc"></div>
-                <div class="meta">Listados: ${limTxt} · ${r.ativa ? 'Ativa' : 'Pausada'}</div>
-              </div>
-              <div class="row">
-                <button class="btn-mini bt-tog">${r.ativa ? 'Pausar' : 'Ativar'}</button>
-                <button class="btn-mini bt-rst" title="Zerar contador">Zerar</button>
-                <button class="btn-mini bt-del">×</button>
-              </div>
-            </div>`;
-          el.querySelector('.regra-desc').textContent = core.resumoRegraVenda(r);
-          el.querySelector('.bt-tog').onclick = () => engine.alternarRegraVenda(r.id);
-          el.querySelector('.bt-rst').onclick = () => engine.resetarContadorRegraVenda(r.id);
-          el.querySelector('.bt-del').onclick = () => engine.removerRegraVenda(r.id);
-          fragVenda.append(el);
+        lista.replaceChildren(fragRegras);
+      } else if (abaAtiva === 'listar') {
+        const listaVenda = $('#lista-regras-venda');
+        const fragVenda = document.createDocumentFragment();
+        if (!regrasVenda.length) {
+          const p = document.createElement('p');
+          p.className = 'vazio';
+          p.textContent = 'Nenhuma regra de listagem. Ex.: Todos Nv 100 por 50.000 ouro.';
+          fragVenda.append(p);
+        } else {
+          for (const r of regrasVenda) {
+            const el = document.createElement('div');
+            el.className = 'regra' + (r.ativa ? '' : ' off');
+            const limTxt = r.maxListagens > 0 ? `${r.listados}/${r.maxListagens}` : `${r.listados}/∞`;
+            el.innerHTML = `
+              <div class="regra-top">
+                <div>
+                  <div class="regra-desc"></div>
+                  <div class="meta">Listados: ${limTxt} · ${r.ativa ? 'Ativa' : 'Pausada'}</div>
+                </div>
+                <div class="row">
+                  <button class="btn-mini bt-tog">${r.ativa ? 'Pausar' : 'Ativar'}</button>
+                  <button class="btn-mini bt-rst" title="Zerar contador">Zerar</button>
+                  <button class="btn-mini bt-del">×</button>
+                </div>
+              </div>`;
+            el.querySelector('.regra-desc').textContent = core.resumoRegraVenda(r);
+            el.querySelector('.bt-tog').onclick = () => engine.alternarRegraVenda(r.id);
+            el.querySelector('.bt-rst').onclick = () => engine.resetarContadorRegraVenda(r.id);
+            el.querySelector('.bt-del').onclick = () => engine.removerRegraVenda(r.id);
+            fragVenda.append(el);
+          }
         }
+        listaVenda.replaceChildren(fragVenda);
+        atualizarPreviewVenda(st);
+      } else if (abaAtiva === 'precificar') {
+        atualizarSeletorBox();
       }
-      listaVenda.replaceChildren(fragVenda);
-
-      if (abaAtiva === 'listar') atualizarPreviewVenda(st);
 
       const logBox = $('#logs');
       const fragLogs = document.createDocumentFragment();
@@ -523,6 +1191,7 @@
     function abrirPainel() {
       sec.hidden = false;
       btnAbrir.hidden = true;
+      btnAbrirPrec.hidden = true;
       pintar(engine.estado());
       if (!timerRetencao) {
         timerRetencao = setInterval(() => {
@@ -536,15 +1205,46 @@
     function fecharPainel() {
       sec.hidden = true;
       btnAbrir.hidden = false;
+      btnAbrirPrec.hidden = false;
+      cancelarRafBoxFiltro();
       if (timerRetencao) { clearInterval(timerRetencao); timerRetencao = 0; }
     }
 
+    function abrirPrecificador(alvo = null, opcoes = {}) {
+      const opts = opcoes && typeof opcoes === 'object' ? opcoes : {};
+      if (sec.hidden) {
+        abaAtiva = 'precificar';
+        abrirPainel();
+      }
+      return acionarPrecificadorMenu({
+        alvo,
+        executar: opts.executar !== false,
+        forcar: Boolean(opts.forcar),
+      });
+    }
+
+    ns.abrirPrecificador = abrirPrecificador;
+
     btnAbrir.onclick = abrirPainel;
+    btnAbrirPrec.onclick = () => abrirPrecificador(null, { executar: true });
     $('#fechar').onclick = fecharPainel;
     $('#toggle-master').onclick = () => engine.setAtivo(!engine.estado().config.ativo);
     $('#toggle-venda').onclick = () => engine.setVendaAtiva(!engine.estado().config.vendaAtiva);
     $('#tab-comprar').onclick = () => trocarAba('comprar');
     $('#tab-listar').onclick = () => trocarAba('listar');
+    $('#tab-precificar').onclick = () => acionarPrecificadorMenu({ executar: true });
+    $('#p-box-filtro').oninput = agendarFiltroBox;
+    $('#p-box-select').onchange = () => aplicarPokemonDaBox($('#p-box-select').value);
+    $('#p-nome').oninput = () => { alvoBox.speciesId = null; };
+    $('#p-iv').oninput = () => {
+      alvoBox.ivs = null;
+      $('#p-ivs-detalhe').classList.add('hidden');
+      $('#p-ivs-detalhe').textContent = '';
+    };
+    $('#p-nivel').oninput = () => { alvoBox.xpTotal = null; alvoBox.xpProximo = null; alvoBox.xpPct = null; };
+    $('#p-xp').oninput = () => { alvoBox.xpTotal = null; alvoBox.xpProximo = null; alvoBox.xpPct = null; };
+    $('#form-precificar').onsubmit = (ev) => { ev.preventDefault(); executarPrecificacao(false); };
+    $('#p-btn-forcar').onclick = () => executarPrecificacao(true);
     $('#limpar-log').onclick = () => engine.limparLogs();
     $('#gate-box').onclick = () => {
       for (const g of engine.estado().gates) engine.limparGate(g);
@@ -665,6 +1365,7 @@
 
     $('#v-shiny').onchange = () => {
       if ($('#v-shiny').checked) $('#v-moeda').value = 'orb';
+      $('#form-venda-erro').classList.add('hidden');
       atualizarPreviewVenda();
     };
 
@@ -689,7 +1390,8 @@
     host.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape' && !sec.hidden) fecharPainel(); });
     host.addEventListener('keyup', (e) => e.stopPropagation());
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && !sec.hidden) pintar(engine.estado());
+      if (document.hidden) cancelarRafBoxFiltro();
+      else if (!sec.hidden) pintar(engine.estado());
     });
     engine.assinar(pintar);
   }

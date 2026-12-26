@@ -773,7 +773,21 @@
 
     const shiny = Boolean(ficha.shiny ?? anuncio.shiny);
     const lendario = Boolean(ficha.lendario ?? ficha.legendary ?? anuncio.lendario ?? anuncio.legendary);
-    const potencia = Number(ficha.potencia ?? anuncio.potencia) || 0;
+    const mega = Boolean(ficha.mega ?? anuncio.mega);
+    const outland = Boolean(ficha.outland ?? anuncio.outland);
+    const speciesIdRaw = ficha.speciesId ?? ficha.especieId ?? ficha.pokeId ?? anuncio.speciesId ?? anuncio.especieId ?? anuncio.pokeId ?? null;
+    const qualidadeRaw = ficha.qualidade ?? ficha.quality ?? ficha.qual ?? anuncio.qualidade ?? anuncio.quality ?? anuncio.qual ?? null;
+    const potenciaBruta = ficha.potencia ?? ficha.pot ?? anuncio.potencia ?? anuncio.pot ?? null;
+    const potenciaMatch = typeof potenciaBruta === 'string' ? /^p\s*(\d+)$/i.exec(potenciaBruta.trim()) : null;
+    const potencia = potenciaMatch ? Number(potenciaMatch[1]) : (Number(potenciaBruta) || 0);
+    const ivRaw = ficha.ivTotal ?? ficha.iv ?? ficha.ivsTotal ?? anuncio.ivTotal ?? anuncio.iv ?? anuncio.ivsTotal ?? null;
+    const ivsSrc = (ficha.ivs && typeof ficha.ivs === 'object') ? ficha.ivs
+      : ((anuncio.ivs && typeof anuncio.ivs === 'object') ? anuncio.ivs : null);
+    const ivs = ivsSrc ? (Array.isArray(ivsSrc) ? ivsSrc.slice() : { ...ivsSrc }) : null;
+    const xpRaw = ficha.xp ?? ficha.exp ?? ficha.xpAtual ?? anuncio.xp ?? anuncio.exp ?? anuncio.xpAtual ?? null;
+    const xpTotalRaw = ficha.xpTotal ?? anuncio.xpTotal ?? null;
+    const xpProximoRaw = ficha.xpProximo ?? ficha.xpNext ?? ficha.xpMax ?? anuncio.xpProximo ?? anuncio.xpNext ?? anuncio.xpMax ?? null;
+    const xpPctRaw = ficha.xpPct ?? anuncio.xpPct ?? null;
     const zMove = Boolean(ficha.zMove ?? ficha.zmove ?? ficha.hasZMove ?? anuncio.zMove ?? anuncio.zmove ?? anuncio.hasZMove);
 
     const poderExplicito = Number(ficha.poder ?? anuncio.poder ?? ficha.power ?? anuncio.power ?? ficha.cp ?? anuncio.cp);
@@ -829,7 +843,18 @@
         moeda,
         vendedorId: anuncio.vendedorId ?? null,
         compravelEm: anuncio.compravelEm ?? null,
-        estado: anuncio.estado ?? 'aberto'
+        estado: anuncio.estado ?? 'aberto',
+        speciesId: speciesIdRaw,
+        qualidade: qualidadeRaw,
+        potencia: potencia > 0 ? potencia : null,
+        iv: ivRaw,
+        ivs,
+        xp: xpRaw,
+        xpTotal: xpTotalRaw,
+        xpProximo: xpProximoRaw,
+        xpPct: xpPctRaw,
+        mega,
+        outland
       }
     });
   }
@@ -901,7 +926,7 @@
 
       const anuncioKey = raw.id ?? raw.anuncioId;
       if (anuncioKey != null) {
-        const k = String(anuncioKey);
+        const k = moedaAnuncio + ':' + String(anuncioKey);
         if (vistosAnuncio.has(k)) continue;
         vistosAnuncio.add(k);
       }
@@ -986,6 +1011,26 @@
       const custoBeneficio = Number((ganhoRef / Math.max(1, preco)).toPrecision(6));
       const sinergiasNovas = (melhorEval.sinergias || []).filter(s => !sinBase.has(s));
       const alertasNovos = (melhorEval.alertas || []).filter(a => !altBase.has(a));
+      const rmtMeta = cand._rmt || {};
+      const nomeLimpo = String(cand.nome || cand.especie || '').replace(/✨/g, '').trim();
+      const alvoPrecificador = {
+        nome: nomeLimpo || cand.especie,
+        shiny: Boolean(cand.shiny),
+        lendario: Boolean(cand.lendario),
+        mega: Boolean(rmtMeta.mega),
+        outland: Boolean(rmtMeta.outland)
+      };
+      if (rmtMeta.speciesId != null && String(rmtMeta.speciesId).trim() !== '') alvoPrecificador.speciesId = rmtMeta.speciesId;
+      if (rmtMeta.qualidade != null && rmtMeta.qualidade !== '') alvoPrecificador.qualidade = rmtMeta.qualidade;
+      if (rmtMeta.potencia != null && Number(rmtMeta.potencia) > 0) alvoPrecificador.potencia = Number(rmtMeta.potencia);
+      else if (cand.potencia > 0) alvoPrecificador.potencia = cand.potencia;
+      if (rmtMeta.ivs) alvoPrecificador.ivs = Array.isArray(rmtMeta.ivs) ? rmtMeta.ivs.slice() : { ...rmtMeta.ivs };
+      if (rmtMeta.iv != null && rmtMeta.iv !== '' && Number(rmtMeta.iv) > 0) alvoPrecificador.iv = Number(rmtMeta.iv);
+      if (cand.nivel > 0) alvoPrecificador.level = cand.nivel;
+      if (rmtMeta.xp != null && rmtMeta.xp !== '' && Number(rmtMeta.xp) >= 0) alvoPrecificador.xp = Number(rmtMeta.xp);
+      if (rmtMeta.xpTotal != null && rmtMeta.xpTotal !== '' && Number(rmtMeta.xpTotal) > 0) alvoPrecificador.xpTotal = Number(rmtMeta.xpTotal);
+      if (rmtMeta.xpProximo != null && rmtMeta.xpProximo !== '' && Number(rmtMeta.xpProximo) > 0) alvoPrecificador.xpProximo = Number(rmtMeta.xpProximo);
+      if (rmtMeta.xpPct != null && rmtMeta.xpPct !== '') alvoPrecificador.xpPct = rmtMeta.xpPct;
 
       upgrades.push({
         anuncioId: cand._rmt.anuncioId,
@@ -1002,6 +1047,7 @@
         lendario: Boolean(cand.lendario),
         preco,
         moeda: cand._rmt.moeda,
+        alvoPrecificador,
         substitui: melhorSlot >= 0 ? {
           nome: baseNorm[melhorSlot].nome,
           especie: baseNorm[melhorSlot].especie,
@@ -1034,6 +1080,312 @@
     return upgrades.slice(0, limite);
   }
 
+  function chaveAnuncioRmt(anuncio, moedaFallback = 'gold') {
+    const moedaRaw = String(anuncio?.moeda ?? anuncio?.ficha?.moeda ?? moedaFallback ?? 'gold').toLowerCase();
+    const moeda = (moedaRaw === 'orb' || moedaRaw === 'orbs' || moedaRaw === 'gema' || moedaRaw === 'gemas') ? 'orb' : 'gold';
+    const id = anuncio?.id ?? anuncio?.anuncioId;
+    if (id != null && String(id).trim() !== '') {
+      return moeda + ':' + String(id).trim();
+    }
+    const f = (anuncio?.ficha && typeof anuncio.ficha === 'object') ? anuncio.ficha : {};
+    const sp = String(f.speciesId ?? f.especie ?? f.specie ?? f.nome ?? anuncio?.nome ?? '').trim().toLowerCase();
+    const lv = Number(f.level ?? f.nivel ?? anuncio?.level ?? anuncio?.nivel) || 0;
+    const pr = Number(anuncio?.preco) || 0;
+    const vend = anuncio?.vendedorId != null ? String(anuncio.vendedorId) : '';
+    const pot = Number(f.potencia ?? anuncio?.potencia) || 0;
+    const sh = (f.shiny ?? anuncio?.shiny) ? '1' : '0';
+    return moeda + ':cmp:' + sp + ':' + lv + ':' + pr + ':' + vend + ':' + pot + ':' + sh;
+  }
+
+  function montarAreasExtrasRmt(moeda, baseFiltros, escopo) {
+    const extras = [];
+    if (!baseFiltros.soP5) {
+      extras.push({ id: 'soP5', label: 'Potência 5', filtros: { soP5: true, ordem: 'baratos' } });
+    }
+    if (!baseFiltros.soMega) {
+      extras.push({ id: 'soMega', label: 'Mega', filtros: { soMega: true, ordem: 'baratos' } });
+    }
+    if (!baseFiltros.soLendario) {
+      extras.push({ id: 'soLendario', label: 'Lendários', filtros: { soLendario: true, ordem: 'baratos' } });
+    }
+    if (escopo === 'completo') {
+      if (moeda === 'orb' && !baseFiltros.soShiny) {
+        extras.push({ id: 'soShiny', label: 'Shinies', filtros: { soShiny: true, ordem: 'baratos' } });
+      }
+      extras.push({ id: 'fortes', label: 'Mais fortes', filtros: { ordem: 'fortes' } });
+    }
+    return extras;
+  }
+
+  async function varrerMercadoRmt(buscarMercado, opcoes = {}) {
+    const opts = (opcoes && typeof opcoes === 'object') ? opcoes : {};
+    const escopo = opts.escopo === 'rapido' ? 'rapido' : 'completo';
+    const maxPaginasPadrao = escopo === 'rapido' ? 3 : 40;
+    const maxPaginasNum = Number(opts.maxPaginas);
+    const maxPaginas = (Number.isFinite(maxPaginasNum) && maxPaginasNum >= 1)
+      ? Math.floor(maxPaginasNum)
+      : maxPaginasPadrao;
+    const maxPaginasAreaNum = Number(opts.maxPaginasArea);
+    const maxPaginasArea = (Number.isFinite(maxPaginasAreaNum) && maxPaginasAreaNum >= 1)
+      ? Math.floor(maxPaginasAreaNum)
+      : (escopo === 'rapido' ? Math.min(maxPaginas, 2) : Math.min(maxPaginas, 10));
+
+    const aguardarCooldown = opts.aguardarCooldown !== false;
+    const varrerAreasExtras = Boolean(opts.varrerAreasExtras);
+    const deveCancelar = typeof opts.deveCancelar === 'function' ? opts.deveCancelar : null;
+    const onPagina = typeof opts.onPagina === 'function' ? opts.onPagina : null;
+    const checarCancelar = () => {
+      if (!deveCancelar) return false;
+      try { return Boolean(deveCancelar()); } catch { return false; }
+    };
+
+    const moedasLista = [];
+    if (Array.isArray(opts.moedas)) {
+      for (const item of opts.moedas) {
+        if (!item || typeof item !== 'object') continue;
+        const mRaw = String(item.moeda ?? '').toLowerCase();
+        const moeda = (mRaw === 'orb' || mRaw === 'orbs' || mRaw === 'gema' || mRaw === 'gemas')
+          ? 'orb'
+          : ((mRaw === 'gold' || mRaw === 'ouro') ? 'gold' : '');
+        if (!moeda) continue;
+        const temMax = item.max != null && item.max !== '';
+        const maxNum = temMax ? Number(item.max) : null;
+        if (temMax && (!Number.isFinite(maxNum) || maxNum <= 0)) continue;
+        moedasLista.push({
+          moeda,
+          max: maxNum,
+          label: item.label || (moeda === 'orb' ? 'Gemas' : 'Ouro')
+        });
+      }
+    }
+
+    const moedasPermitidas = new Set(moedasLista.map(m => m.moeda));
+    const mapaAnuncios = new Map();
+    if (Array.isArray(opts.anunciosIniciais)) {
+      for (let i = 0; i < opts.anunciosIniciais.length; i++) {
+        const raw = opts.anunciosIniciais[i];
+        if (!raw || typeof raw !== 'object') continue;
+        const mRaw = String(raw.moeda ?? raw.ficha?.moeda ?? 'gold').toLowerCase();
+        const mNorm = (mRaw === 'orb' || mRaw === 'orbs' || mRaw === 'gema' || mRaw === 'gemas') ? 'orb' : 'gold';
+        if (moedasPermitidas.size > 0 && !moedasPermitidas.has(mNorm)) continue;
+        const norm = raw.moeda === mNorm ? raw : { ...raw, moeda: mNorm };
+        mapaAnuncios.set(chaveAnuncioRmt(norm, mNorm), norm);
+      }
+    }
+
+    const erros = [];
+    const areasConsultadas = [];
+    const areasSet = new Set();
+    const totalServidorPorMoeda = {};
+    let paginasConsultadas = 0;
+    let truncado = false;
+    let cancelado = false;
+
+    if (typeof buscarMercado !== 'function') {
+      erros.push({ moeda: null, area: null, pagina: 0, origem: 'bridge', erro: 'Função buscarMercado indisponível.' });
+      return {
+        anuncios: [...mapaAnuncios.values()],
+        paginasConsultadas,
+        areasConsultadas,
+        totalServidorPorMoeda,
+        truncado,
+        cancelado,
+        erros
+      };
+    }
+
+    const nivelMin = Math.max(0, Number(opts.nivelMin) || 0);
+    const bstMaxRaw = Number(opts.bstMax);
+    const bstMax = (Number.isFinite(bstMaxRaw) && bstMaxRaw > 0)
+      ? Math.floor(bstMaxRaw)
+      : (opts.bstMax500 ? 500 : 0);
+    const elementosBase = Array.isArray(opts.elementos)
+      ? opts.elementos.map(e => String(e ?? '').trim()).filter(Boolean)
+      : (opts.tipo ? [String(opts.tipo).trim()] : []);
+    const buscaBase = opts.busca ? String(opts.busca).trim() : '';
+    const ordemBase = (typeof opts.ordem === 'string' && opts.ordem.trim()) ? opts.ordem.trim() : 'baratos';
+    const timeoutMs = (Number.isFinite(Number(opts.timeoutMs)) && Number(opts.timeoutMs) > 0)
+      ? Number(opts.timeoutMs)
+      : undefined;
+
+    const baseFiltros = {
+      soShiny: Boolean(opts.soShiny),
+      soLendario: Boolean(opts.soLendario),
+      soP5: Boolean(opts.soP5),
+      soMega: Boolean(opts.soMega)
+    };
+
+    const executarArea = async (item, area, limitePaginas) => {
+      let porPagina = 0;
+      let totalPaginasServidor = 1;
+      let totalServidorArea = 0;
+      let areaTruncada = false;
+      const vistosNaArea = new Set();
+      const chaveArea = item.moeda + ':' + area.id;
+
+      for (let pagina = 0; pagina < limitePaginas; pagina++) {
+        if (checarCancelar()) {
+          cancelado = true;
+          break;
+        }
+
+        const pedido = {
+          moeda: item.moeda,
+          precoMax: (item.max != null && item.max > 0) ? item.max : undefined,
+          nivelMin: nivelMin > 0 ? nivelMin : undefined,
+          bstMax: bstMax > 0 ? bstMax : undefined,
+          elementos: elementosBase,
+          busca: buscaBase || undefined,
+          soShiny: Boolean(baseFiltros.soShiny || area.filtros.soShiny),
+          soLendario: Boolean(baseFiltros.soLendario || area.filtros.soLendario),
+          soP5: Boolean(baseFiltros.soP5 || area.filtros.soP5),
+          soMega: Boolean(baseFiltros.soMega || area.filtros.soMega),
+          ordem: area.filtros.ordem || ordemBase,
+          pagina,
+          aguardarCooldown
+        };
+        if (timeoutMs !== undefined) pedido.timeoutMs = timeoutMs;
+
+        let resp;
+        try {
+          resp = await buscarMercado(pedido);
+        } catch (err) {
+          erros.push({
+            moeda: item.moeda,
+            area: area.id,
+            pagina,
+            origem: 'excecao',
+            erro: err?.message || ('Erro ao consultar ' + area.label + ' em ' + item.label + '.')
+          });
+          break;
+        }
+
+        if (!resp || !resp.ok) {
+          erros.push({
+            moeda: item.moeda,
+            area: area.id,
+            pagina,
+            origem: resp?.origem || 'erro',
+            erro: resp?.erro || ('Falha ao consultar ' + area.label + ' em ' + item.label + '.')
+          });
+          break;
+        }
+
+        paginasConsultadas++;
+        if (!areasSet.has(chaveArea)) {
+          areasSet.add(chaveArea);
+          areasConsultadas.push(chaveArea);
+        }
+
+        const linhasRaw = Array.isArray(resp.linhas) ? resp.linhas : [];
+        const linhasPagina = [];
+        let novosNaArea = 0;
+
+        for (let k = 0; k < linhasRaw.length; k++) {
+          const l = linhasRaw[k];
+          if (!l || typeof l !== 'object') continue;
+          const mRaw = String(l.moeda ?? item.moeda).toLowerCase();
+          const mNorm = (mRaw === 'orb' || mRaw === 'orbs' || mRaw === 'gema' || mRaw === 'gemas') ? 'orb' : 'gold';
+          const norm = l.moeda === mNorm ? l : { ...l, moeda: mNorm };
+          linhasPagina.push(norm);
+          const chave = chaveAnuncioRmt(norm, mNorm);
+          if (!vistosNaArea.has(chave)) {
+            vistosNaArea.add(chave);
+            novosNaArea++;
+          }
+          mapaAnuncios.set(chave, norm);
+        }
+
+        const totalResp = Number(resp.total);
+        if (Number.isFinite(totalResp) && totalResp >= 0) {
+          totalServidorArea = totalResp;
+          if (area.id === 'vitrine') {
+            totalServidorPorMoeda[item.moeda] = Math.max(totalServidorPorMoeda[item.moeda] || 0, totalResp);
+          }
+        }
+
+        if (porPagina === 0 && linhasPagina.length > 0) {
+          porPagina = Math.max(1, linhasPagina.length);
+        }
+        if (totalServidorArea > 0 && porPagina > 0) {
+          totalPaginasServidor = Math.max(1, Math.ceil(totalServidorArea / porPagina));
+        } else if (linhasPagina.length === 0) {
+          totalPaginasServidor = Math.max(1, pagina + 1);
+        }
+
+        const totalPaginasAlvo = Math.min(limitePaginas, totalPaginasServidor);
+        const canceladoAgora = checarCancelar();
+        if (canceladoAgora) cancelado = true;
+
+        if (onPagina) {
+          try {
+            onPagina({
+              moeda: item.moeda,
+              moedaLabel: item.label,
+              area: area.id,
+              areaLabel: area.label,
+              pagina,
+              totalPaginas: totalPaginasAlvo,
+              totalPaginasServidor,
+              linhasPagina,
+              todosAnuncios: [...mapaAnuncios.values()],
+              totalServidor: totalServidorArea,
+              cancelado: canceladoAgora
+            });
+          } catch { /* callback externo */ }
+        }
+
+        if (cancelado) break;
+        if (linhasPagina.length === 0) break;
+        if (pagina > 0 && novosNaArea === 0) break;
+        if (pagina + 1 >= totalPaginasServidor) break;
+
+        if (pagina + 1 >= limitePaginas && pagina + 1 < totalPaginasServidor) {
+          areaTruncada = true;
+          truncado = true;
+        }
+      }
+
+      return { areaTruncada };
+    };
+
+    for (let i = 0; i < moedasLista.length; i++) {
+      if (cancelado || checarCancelar()) {
+        cancelado = true;
+        break;
+      }
+      const item = moedasLista[i];
+      if (totalServidorPorMoeda[item.moeda] === undefined) {
+        totalServidorPorMoeda[item.moeda] = 0;
+      }
+
+      const geral = await executarArea(item, { id: 'vitrine', label: 'Vitrine', filtros: { ordem: ordemBase } }, maxPaginas);
+      if (cancelado) break;
+
+      const deveVarrerExtras = escopo === 'rapido' || geral.areaTruncada || varrerAreasExtras;
+      if (deveVarrerExtras) {
+        const extras = montarAreasExtrasRmt(item.moeda, baseFiltros, escopo);
+        for (let e = 0; e < extras.length; e++) {
+          if (cancelado || checarCancelar()) {
+            cancelado = true;
+            break;
+          }
+          await executarArea(item, extras[e], maxPaginasArea);
+        }
+      }
+    }
+
+    return {
+      anuncios: [...mapaAnuncios.values()],
+      paginasConsultadas,
+      areasConsultadas,
+      totalServidorPorMoeda,
+      truncado,
+      cancelado,
+      erros
+    };
+  }
+
   const PVP_API = {
     escolher,
     posicionar,
@@ -1053,6 +1405,7 @@
     estimarGanhoPontos,
     normalizarAnuncioRmtParaPeca,
     encontrarUpgradesRmt,
+    varrerMercadoRmt,
     PASSIVAS,
     EFETIVIDADE,
     TIPOS_CANONICOS,
@@ -1251,12 +1604,15 @@
     .rmt-saldo .s-warn{color:var(--warn);font-size:10.5px}
     .rmt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:0 0 6px}
     .rmt-f{display:flex;flex-direction:column;gap:2px;min-width:0}
+    .rmt-f.span2{grid-column:1 / -1}
     .rmt-f span{font-size:10px;color:var(--tx2);text-transform:uppercase;letter-spacing:.03em}
     .rmt-f select,.rmt-f input{width:100%;padding:5px 7px;font-size:11.5px}
     .rmt-checks{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 7px;font-size:11px;color:var(--tx2)}
     .rmt-checks label{display:inline-flex;align-items:center;gap:4px;cursor:pointer}
     .rmt-checks input{margin:0;padding:0;accent-color:var(--ac)}
     .rmt-act{display:flex;gap:6px;margin:0 0 7px}
+    #rmt-parar{background:#231316;color:var(--err);border:1px solid #5b262a;font-weight:700;flex:none;padding:6px 10px}
+    #rmt-parar:hover{background:#341a1f;border-color:#7f3339}
     .rmt-st{padding:6px 8px;margin:0 0 7px;border-radius:6px;font-size:11px;background:var(--bg2);border:1px solid var(--bd);color:var(--ac)}
     .rmt-st[data-st="err"]{color:var(--err);border-color:#5b262a;background:#231316}
     .rmt-st[data-st="warn"]{color:var(--warn);border-color:var(--wbd);background:var(--wbg)}
@@ -1276,6 +1632,9 @@
     .rmt-swap b{color:var(--tx)}
     .rmt-gains{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px;padding-top:3px;border-top:1px solid #1b283a;font-size:10.5px}
     .rmt-gains .g-pts{font-weight:700;color:var(--ok)}
+    .rmt-gains-r{display:inline-flex;align-items:center;gap:5px}
+    .rmt-prec-btn{padding:2px 7px;font-size:10px;font-weight:700;background:var(--acbg);color:var(--ac);border:1px solid #1f4f4d;border-radius:4px;white-space:nowrap}
+    .rmt-prec-btn:hover{background:#173d3d;border-color:var(--ac)}
     .rmt-sin{font-size:10px;color:#99f6e4}
     </style><button id="abrir"><span class="dot"></span>PvP</button>
     <section hidden><header><div class="hd-l"><span class="dot"></span><strong>PvP · Triagem v2</strong><span id="modo-tag" class="tag-modo">Ranqueado</span></div><button id="fechar" aria-label="Fechar">×</button></header>
@@ -1324,13 +1683,14 @@
         <label class="rmt-f"><span>Tipo</span><select id="rmt-tipo"><option value="">Qualquer</option>${opcoesTipo}</select></label>
         <label class="rmt-f"><span>Nível mín.</span><input id="rmt-nv" type="number" min="0" max="999" placeholder="0"></label>
         <label class="rmt-f"><span>Ordenar</span><select id="rmt-ordem"><option value="ganho">Maior ganho PvP</option><option value="custo_beneficio">Melhor custo-benefício</option></select></label>
+        <label class="rmt-f span2"><span>Alcance RMT</span><select id="rmt-escopo"><option value="completo">Todas as áreas e páginas (completo)</option><option value="rapido">Rápido (3 págs + P5/Mega/Lend.)</option></select></label>
       </div>
       <div class="rmt-checks">
         <label><input id="rmt-shiny" type="checkbox"> Shiny</label>
         <label><input id="rmt-lend" type="checkbox"> Lendário</label>
         <label><input id="rmt-bst500" type="checkbox"> BST ≤ 500</label>
       </div>
-      <div class="rmt-act"><button id="rmt-buscar" type="button">Buscar Upgrades no RMT</button></div>
+      <div class="rmt-act"><button id="rmt-buscar" type="button">Buscar Upgrades no RMT</button><button id="rmt-parar" type="button" hidden>Parar</button></div>
       <div id="rmt-status" class="rmt-st" hidden></div>
       <ul id="rmt-lista" class="rmt-list"></ul>
     </div></section>`;
@@ -1344,6 +1704,7 @@
     let ultimaComparacao = null;
     let ultimosUpgradesRmt = [];
     let buscandoRmt = false;
+    let cancelarBuscaRmt = false;
 
     function lerQtdConfrontosUI(normalizarCampo = false) {
       const n = Number(inputConfrontos.value);
@@ -1484,11 +1845,30 @@
         gains.className = 'rmt-gains';
         const gNum = document.createElement('span');
         gNum.textContent = '+' + u.deltaNota.toFixed(2) + ' Nota · ' + (u.deltaPoder >= 0 ? '+' : '') + formato(u.deltaPoder) + ' Poder';
+        const gRight = document.createElement('span');
+        gRight.className = 'rmt-gains-r';
         const gPts = document.createElement('span');
         gPts.className = 'g-pts';
         gPts.dataset.rmtPts = String(i);
         gPts.textContent = (est.pontosExtras > 0 ? '+' : '') + formato(est.pontosExtras) + ' pts est. (' + est.qtdTimes + ' conf.)';
-        gains.append(gNum, gPts);
+        const precBtn = document.createElement('button');
+        precBtn.type = 'button';
+        precBtn.className = 'rmt-prec-btn';
+        precBtn.textContent = 'Precificar';
+        precBtn.title = 'Abrir no Precificador de Mercado (Ouro + Gemas)';
+        precBtn.onclick = () => {
+          const abrirPrec = globalThis.__pokeidleRmtAuto?.abrirPrecificador;
+          if (typeof abrirPrec !== 'function') {
+            mostrarStatusRmt('Precificador indisponível: carregue a UI do RMT Auto para precificar este Pokémon.', 'warn');
+            return;
+          }
+          abrirPrec(u.alvoPrecificador, { executar: true });
+          sec.hidden = true;
+          $('#abrir').hidden = false;
+          destacar(-1);
+        };
+        gRight.append(gPts, precBtn);
+        gains.append(gNum, gRight);
 
         li.append(top, tags, swap, gains);
         if (u.sinergiasNovas && u.sinergiasNovas.length) {
@@ -1521,6 +1901,7 @@
     async function buscarUpgradesRmtUI() {
       if (buscandoRmt) return;
       const btn = $('#rmt-buscar');
+      const btnParar = $('#rmt-parar');
       const saldo = atualizarSaldoRmtUI();
       const bridge = globalThis.__pokeidleRmtAuto;
       if (!bridge?.buscarMercado) {
@@ -1572,86 +1953,144 @@
       const tipo = $('#rmt-tipo').value;
       const nivelMin = Math.max(0, Number($('#rmt-nv').value) || 0);
       const ordenar = $('#rmt-ordem').value;
+      const escopo = $('#rmt-escopo')?.value === 'rapido' ? 'rapido' : 'completo';
       const soShiny = $('#rmt-shiny').checked;
       const soLendario = $('#rmt-lend').checked;
       const bstMax500 = $('#rmt-bst500').checked;
 
-      buscandoRmt = true;
-      btn.disabled = true;
-      rmtLista.replaceChildren();
-      ultimosUpgradesRmt = [];
+      const moedasConsulta = [];
+      if ((moeda === 'gold' || moeda === 'ambos') && orcGold > 0) moedasConsulta.push({ moeda: 'gold', max: orcGold, label: 'Ouro' });
+      if ((moeda === 'orb' || moeda === 'ambos') && orcOrb > 0) moedasConsulta.push({ moeda: 'orb', max: orcOrb, label: 'Gemas' });
 
+      const anunciosIniciais = [];
       try {
-        const todasLinhas = [];
-        const moedasConsulta = [];
-        if ((moeda === 'gold' || moeda === 'ambos') && orcGold > 0) moedasConsulta.push({ moeda: 'gold', max: orcGold, label: 'Ouro' });
-        if ((moeda === 'orb' || moeda === 'ambos') && orcOrb > 0) moedasConsulta.push({ moeda: 'orb', max: orcOrb, label: 'Gemas' });
-
-        for (let i = 0; i < moedasConsulta.length; i++) {
-          const item = moedasConsulta[i];
-          mostrarStatusRmt(
-            i > 0
-              ? 'Consultando ' + item.label + ' (aguardando cooldown 5s)...'
-              : 'Consultando vitrine em ' + item.label + ' (até ' + formato(item.max) + ')...'
-          );
-          const resp = await bridge.buscarMercado({
-            moeda: item.moeda,
-            precoMax: item.max,
-            nivelMin: nivelMin > 0 ? nivelMin : undefined,
-            bstMax: bstMax500 ? 500 : undefined,
-            elementos: tipo ? [tipo] : [],
-            soShiny,
-            soLendario,
-            ordem: 'baratos',
-            pagina: 0,
-            aguardarCooldown: true
-          });
-          if (!resp?.ok) {
-            throw Error(resp?.erro || ('Falha ao consultar vitrine em ' + item.label + '.'));
-          }
-          if (Array.isArray(resp.linhas)) {
-            for (const l of resp.linhas) {
-              if (l && typeof l === 'object') {
-                todasLinhas.push({ ...l, moeda: l.moeda || item.moeda });
+        const vit = bridge.cacheVitrine?.() ?? bridge.hook?.cacheVitrine?.();
+        if (vit && typeof vit === 'object') {
+          for (const item of moedasConsulta) {
+            const entry = vit[item.moeda];
+            if (Array.isArray(entry?.linhas)) {
+              for (const l of entry.linhas) {
+                if (l && typeof l === 'object') anunciosIniciais.push(l.moeda ? l : { ...l, moeda: item.moeda });
               }
             }
           }
         }
+      } catch { /* cache opcional */ }
 
-        const upgrades = encontrarUpgradesRmt(timeBase, todasLinhas, {
-          modo: modoAtual,
-          moeda,
-          saldoGold: saldo.gold,
-          saldoOrb: saldo.orb,
-          tetoGold: tetoGold > 0 ? tetoGold : null,
-          tetoOrb: tetoOrb > 0 ? tetoOrb : null,
-          meuId: saldo.userId,
-          papel,
-          passiva,
-          tipo,
+      const opcoesUpgrade = {
+        modo: modoAtual,
+        moeda,
+        saldoGold: saldo.gold,
+        saldoOrb: saldo.orb,
+        tetoGold: tetoGold > 0 ? tetoGold : null,
+        tetoOrb: tetoOrb > 0 ? tetoOrb : null,
+        meuId: saldo.userId,
+        papel,
+        passiva,
+        tipo,
+        nivelMin,
+        soShiny,
+        soLendario,
+        bstMax500,
+        ordenar,
+        qtdTimes: qtdConfrontos,
+        catalogo: catBase,
+        limite: 12
+      };
+
+      buscandoRmt = true;
+      cancelarBuscaRmt = false;
+      btn.disabled = true;
+      if (btnParar) {
+        btnParar.hidden = false;
+        btnParar.disabled = false;
+        btnParar.textContent = 'Parar';
+      }
+      rmtLista.replaceChildren();
+      ultimosUpgradesRmt = [];
+
+      if (anunciosIniciais.length) {
+        ultimosUpgradesRmt = encontrarUpgradesRmt(timeBase, anunciosIniciais, opcoesUpgrade);
+        renderizarUpgradesRmt();
+      }
+
+      const primeira = moedasConsulta[0];
+      mostrarStatusRmt(
+        'Varrendo ' + primeira.label + ' (' + (escopo === 'rapido' ? 'rápido' : 'completo') + ', até ' + formato(primeira.max) + ')'
+        + (ultimosUpgradesRmt.length ? ' · ' + ultimosUpgradesRmt.length + ' do cache' : '') + '...'
+      );
+
+      try {
+        const res = await varrerMercadoRmt(bridge.buscarMercado, {
+          moedas: moedasConsulta,
+          escopo,
           nivelMin,
+          bstMax500,
+          elementos: tipo ? [tipo] : [],
           soShiny,
           soLendario,
-          bstMax500,
-          ordenar,
-          qtdTimes: qtdConfrontos,
-          catalogo: catBase,
-          limite: 12
+          aguardarCooldown: true,
+          anunciosIniciais,
+          deveCancelar: () => cancelarBuscaRmt || !host.isConnected,
+          onPagina: (ev) => {
+            try {
+              globalThis.__pokeidleRmtAuto?.pricer?.registrarAnunciosPassivos?.(ev.linhasPagina, ev.moeda);
+            } catch { /* opcional */ }
+
+            ultimosUpgradesRmt = encontrarUpgradesRmt(timeBase, ev.todosAnuncios, opcoesUpgrade);
+            renderizarUpgradesRmt();
+
+            const pagAtual = ev.pagina + 1;
+            const totPags = Math.max(pagAtual, ev.totalPaginas || 1);
+            const qtdUp = ultimosUpgradesRmt.length;
+            const sufixo = ev.cancelado ? ' · parando...' : ' (cooldown 5s)';
+            mostrarStatusRmt(
+              ev.moedaLabel + ' · ' + ev.areaLabel + ' pág. ' + pagAtual + '/' + totPags
+              + ' · ' + formato(ev.todosAnuncios.length) + ' anúncios · '
+              + qtdUp + ' upgrade' + (qtdUp === 1 ? '' : 's') + sufixo
+            );
+          }
         });
 
-        ultimosUpgradesRmt = upgrades;
+        ultimosUpgradesRmt = encontrarUpgradesRmt(timeBase, res.anuncios, opcoesUpgrade);
         renderizarUpgradesRmt();
 
-        if (!upgrades.length) {
-          mostrarStatusRmt('Nenhum upgrade real encontrado dentro do seu orçamento (' + todasLinhas.length + ' anúncios avaliados).', 'warn');
+        const qtdUp = ultimosUpgradesRmt.length;
+        const resumoVarredura = formato(res.anuncios.length) + ' anúncios em ' + res.paginasConsultadas + ' pág' + (res.paginasConsultadas === 1 ? '' : 's')
+          + (res.areasConsultadas.length > 1 ? ' (' + res.areasConsultadas.length + ' áreas)' : '');
+        const avisoErro = res.erros.length ? ' · ' + res.erros.length + ' aviso' + (res.erros.length === 1 ? '' : 's') : '';
+
+        if (!res.anuncios.length && res.erros.length) {
+          mostrarStatusRmt(res.erros[0].erro || 'Erro ao consultar vitrine RMT.', 'err');
+        } else if (res.cancelado) {
+          mostrarStatusRmt(
+            'Busca parada · ' + qtdUp + ' upgrade' + (qtdUp === 1 ? '' : 's') + ' mantido' + (qtdUp === 1 ? '' : 's')
+            + ' (' + resumoVarredura + ')' + avisoErro,
+            qtdUp ? 'ok' : 'warn'
+          );
+        } else if (!qtdUp) {
+          mostrarStatusRmt(
+            'Nenhum upgrade real encontrado dentro do seu orçamento (' + resumoVarredura + ')' + avisoErro + '.',
+            'warn'
+          );
         } else {
-          mostrarStatusRmt(upgrades.length + ' upgrade' + (upgrades.length > 1 ? 's' : '') + ' reais dentro do orçamento · ' + MODO_LABEL[modoAtual] + ' (somente leitura)', 'ok');
+          mostrarStatusRmt(
+            qtdUp + ' upgrade' + (qtdUp === 1 ? '' : 's') + ' rea' + (qtdUp === 1 ? 'l' : 'is')
+            + ' · ' + resumoVarredura + ' · ' + MODO_LABEL[modoAtual] + avisoErro + ' (somente leitura)',
+            'ok'
+          );
         }
       } catch (err) {
         mostrarStatusRmt(err.message || 'Erro ao consultar vitrine RMT.', 'err');
       } finally {
         buscandoRmt = false;
+        cancelarBuscaRmt = false;
         btn.disabled = false;
+        if (btnParar) {
+          btnParar.hidden = true;
+          btnParar.disabled = false;
+          btnParar.textContent = 'Parar';
+        }
       }
     }
 
@@ -1933,6 +2372,16 @@
     $('#btn-tab-rmt').onclick = () => trocarAba('rmt');
     $('#rmt-moeda').onchange = sincronizarTetosMoeda;
     $('#rmt-buscar').onclick = buscarUpgradesRmtUI;
+    $('#rmt-parar').onclick = () => {
+      if (!buscandoRmt) return;
+      cancelarBuscaRmt = true;
+      const btnParar = $('#rmt-parar');
+      if (btnParar) {
+        btnParar.disabled = true;
+        btnParar.textContent = 'Parando...';
+      }
+      mostrarStatusRmt('Parando busca e mantendo upgrades já encontrados...', 'warn');
+    };
     inputConfrontos.addEventListener('input', () => {
       lerQtdConfrontosUI(false);
       renderizarProjecaoPontos();

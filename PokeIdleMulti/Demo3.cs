@@ -22,6 +22,7 @@ class Demo3 {
     const string PrePvpHash = "00C865BD363AB6144450912347B11E2E7D2F46D59558F36180DDDF8400D032A6";
     const string Demo3PrevHash = "038E7F732F3A2255772CFA3B26B2C4E582B03D52479A4339328FA7BA56EC5513";
     const string Demo3FpsHash = "536C7A453471F8D5ABF00DE6512A400E6BAC91DEE6547605E7B0947CB43A9D6E";
+    const string Demo3ShinyHash = "26561FCDD416B3FD407A5B6ED3557662A26112E24423251813100305AA7FDF9D";
 
     static readonly UTF8Encoding Utf8SemBom = new UTF8Encoding(false);
 
@@ -29,6 +30,7 @@ class Demo3 {
         new[] { "rmt-core.js",   @"rmt\core.js" },
         new[] { "rmt-hook.js",   @"rmt\hook.js" },
         new[] { "rmt-engine.js", @"rmt\engine.js" },
+        new[] { "rmt-pricer.js", @"rmt\pricer.js" },
         new[] { "rmt-ui.js",     @"rmt\ui.js" }
     };
 
@@ -37,6 +39,7 @@ class Demo3 {
         "rmt/core.js",
         "rmt/hook.js",
         "rmt/engine.js",
+        "rmt/pricer.js",
         "rmt/ui.js"
     };
 
@@ -288,6 +291,7 @@ class Demo3 {
             "rmt/core.js",
             "rmt/hook.js",
             "rmt/engine.js",
+            "rmt/pricer.js",
             "rmt/ui.js"
         };
         return entrada;
@@ -500,6 +504,7 @@ class Demo3 {
             string hashAtual = jsExiste ? Hash(File.ReadAllBytes(js)) : "";
             bool jsInstalado = hashAtual == hashDemo3;
             bool hashConhecido = jsInstalado ||
+                hashAtual == Demo3ShinyHash ||
                 hashAtual == Demo3FpsHash ||
                 hashAtual == Demo3PrevHash ||
                 hashAtual == AnteriorHash ||
@@ -522,10 +527,10 @@ class Demo3 {
             string deck = null;
             if (interativo) {
                 var escolha = MessageBox.Show(
-                    "SIM • Abrir o Deck com Demo 3 (UI Dark + PvP v2 + RMT Auto + FPS + Contador Shiny)\n" +
+                    "SIM • Abrir o Deck com Demo 3 (UI Dark + PvP v2 + RMT Auto + Precificador + FPS + Estimativa Shiny)\n" +
                     "NÃO • Restaurar versão anterior\n" +
                     "CANCELAR • Sair\n\n" +
-                    "No editor PvP, clique em PvP. No Mercado, clique em RMT. Para monitor de desempenho, clique em FPS. Para capturas até o Shiny, clique em ✦. O histórico e as regras ficam no perfil local do jogo. Restaurar mantém os dados.",
+                    "No editor PvP, clique em PvP (Triagem v2 + Upgrades RMT completo). No Mercado, clique em RMT (Comprar, Listar e Precificar) ou em Precificador na borda esquerda. Para desempenho, clique em FPS. Para capturas e estimativa até o Shiny, clique em ✦. O histórico e as regras ficam no perfil local do jogo. Restaurar mantém os dados.",
                     Titulo,
                     MessageBoxButtons.YesNoCancel,
                     MessageBoxIcon.Information

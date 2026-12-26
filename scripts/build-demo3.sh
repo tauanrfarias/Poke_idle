@@ -15,6 +15,7 @@ cd /mnt/c/Users/tauan/OneDrive/Documentos/ChatGPT/Pokeidle
   '/resource:extensions\rmt-auto\src\core.js,rmt-core.js' \
   '/resource:extensions\rmt-auto\src\hook.js,rmt-hook.js' \
   '/resource:extensions\rmt-auto\src\engine.js,rmt-engine.js' \
+  '/resource:extensions\rmt-auto\src\pricer.js,rmt-pricer.js' \
   '/resource:extensions\rmt-auto\src\ui.js,rmt-ui.js' \
   /out:PokeIdle-Demo3.exe \
   'PokeIdleMulti\Demo3.cs' < /dev/null

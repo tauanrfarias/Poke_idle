@@ -4,12 +4,22 @@
   const STORAGE_PREFIX = 'pokeidle_deck_shiny_v1:';
   const MAX_HISTORICO = 50;
   const JANELA_SUPRESSAO_MERCADO_MS = 8000;
+  const DEFAULT_TAXA_SHINY = 1000;
+  const MIN_TAXA_SHINY = 2;
+  const MAX_TAXA_SHINY = 1000000;
   const RE_EVENTO_CAPTURA = /^(captura|capturado|catch|pegou|poke_?captur|wild_?catch)/i;
 
   function arredondar(n, casas = 1) {
     if (!Number.isFinite(n)) return 0;
     const f = 10 ** casas;
     return Math.round(n * f) / f;
+  }
+
+  function clampTaxaBase(valor, fallback = DEFAULT_TAXA_SHINY) {
+    if (valor == null || valor === '') return fallback;
+    const n = Number(valor);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(MAX_TAXA_SHINY, Math.max(MIN_TAXA_SHINY, Math.round(n)));
   }
 
   function limparConta(conta) {
@@ -28,6 +38,7 @@
       totalShinies: 0,
       maiorSeca: 0,
       menorSeca: null,
+      taxaBaseShiny: DEFAULT_TAXA_SHINY,
       ultimoMapa: '',
       porEspecieAtual: {},
       historicoShinies: []
@@ -74,6 +85,7 @@
       totalShinies: nonNeg(raw.totalShinies, 0),
       maiorSeca: nonNeg(raw.maiorSeca, 0),
       menorSeca: menor,
+      taxaBaseShiny: clampTaxaBase(raw.taxaBaseShiny, DEFAULT_TAXA_SHINY),
       ultimoMapa: typeof raw.ultimoMapa === 'string' ? raw.ultimoMapa : '',
       porEspecieAtual: porEsp,
       historicoShinies: hist
@@ -354,7 +366,102 @@
     return capturas;
   }
 
-  function resumirEstatisticas(estado) {
+  function calcularMediaAteShiny(st, capturasDesdeShiny, totalCapturados, totalShinies) {
+    const hist = Array.isArray(st.historicoShinies) ? st.historicoShinies : [];
+    if (hist.length > 0) {
+      let soma = 0;
+      for (const h of hist) soma += Math.max(0, Number(h?.capturasAteShiny) || 0);
+      return arredondar(soma / hist.length, 1);
+    }
+    if (totalShinies > 0) {
+      return arredondar(Math.max(0, totalCapturados - capturasDesdeShiny) / totalShinies, 1);
+    }
+    return null;
+  }
+
+  function definirTaxaBaseShiny(estado, novaTaxa) {
+    if (!estado || typeof estado !== 'object') throw new TypeError('estado inválido');
+    estado.taxaBaseShiny = clampTaxaBase(novaTaxa, DEFAULT_TAXA_SHINY);
+    return estado.taxaBaseShiny;
+  }
+
+  function estimarCapturasAteShiny(estado, opcoes = {}) {
+    const st = estado && typeof estado === 'object' ? estado : criarEstadoInicial();
+    const opts = opcoes && typeof opcoes === 'object' ? opcoes : {};
+    const capturasDesdeShiny = Math.max(0, Math.floor(Number(st.capturasDesdeShiny) || 0));
+    const totalCapturados = Math.max(0, Math.floor(Number(st.totalCapturados) || 0));
+    const totalShinies = Math.max(0, Math.floor(Number(st.totalShinies) || 0));
+    const mediaAteShiny = calcularMediaAteShiny(st, capturasDesdeShiny, totalCapturados, totalShinies);
+
+    const modoRaw = String(opts.modo || 'auto').toLowerCase();
+    const modo = (modoRaw === 'historico' || modoRaw === 'taxa') ? modoRaw : 'auto';
+    const temTaxaOpt = opts.taxaBase != null && opts.taxaBase !== '' && Number.isFinite(Number(opts.taxaBase));
+    const taxaBaseEfetiva = temTaxaOpt
+      ? clampTaxaBase(opts.taxaBase, DEFAULT_TAXA_SHINY)
+      : clampTaxaBase(st.taxaBaseShiny, DEFAULT_TAXA_SHINY);
+
+    let alvoEsperado;
+    let origem;
+    if (modo === 'taxa' || totalShinies === 0 || !(mediaAteShiny > 0)) {
+      alvoEsperado = taxaBaseEfetiva;
+      origem = 'taxa_base';
+    } else if (modo === 'historico' || totalShinies >= 3) {
+      alvoEsperado = Math.max(1, mediaAteShiny);
+      origem = 'historico';
+    } else {
+      const pesoHist = totalShinies / (totalShinies + 2);
+      alvoEsperado = arredondar(mediaAteShiny * pesoHist + taxaBaseEfetiva * (1 - pesoHist), 1);
+      origem = 'hibrido';
+    }
+
+    const faltamEstimadas = Math.max(0, Math.round(alvoEsperado - capturasDesdeShiny));
+    const acimaDaMedia = Math.max(0, Math.round(capturasDesdeShiny - alvoEsperado));
+    const progressoPct = alvoEsperado > 0
+      ? Math.min(100, arredondar((capturasDesdeShiny / alvoEsperado) * 100, 1))
+      : 0;
+
+    const p = Math.min(1, Math.max(1e-7, 1 / Math.max(1, alvoEsperado)));
+    const probAcumuladaPct = capturasDesdeShiny > 0
+      ? arredondar((1 - Math.pow(1 - p, capturasDesdeShiny)) * 100, 1)
+      : 0;
+    const metaP50 = p >= 1 ? 1 : Math.ceil(Math.log(0.5) / Math.log(1 - p));
+    const metaP90 = p >= 1 ? 1 : Math.ceil(Math.log(0.1) / Math.log(1 - p));
+    const faltamP50 = Math.max(0, metaP50 - capturasDesdeShiny);
+    const faltamP90 = Math.max(0, metaP90 - capturasDesdeShiny);
+
+    const agora = Number.isFinite(Number(opts.agora)) ? Number(opts.agora) : Date.now();
+    const inicioSecaEm = Number.isFinite(Number(st.inicioSecaEm)) ? Number(st.inicioSecaEm) : agora;
+    const duracaoSeg = Math.max(0, Math.round((agora - inicioSecaEm) / 1000));
+
+    let capturasPorHora = null;
+    let etaSeg = null;
+    if (capturasDesdeShiny >= 3 && duracaoSeg >= 30) {
+      capturasPorHora = arredondar((capturasDesdeShiny * 3600) / duracaoSeg, 1);
+      etaSeg = faltamEstimadas > 0
+        ? Math.round((faltamEstimadas * duracaoSeg) / capturasDesdeShiny)
+        : 0;
+    }
+
+    return {
+      origem,
+      modo,
+      taxaBase: taxaBaseEfetiva,
+      alvoEsperado,
+      capturasDesdeShiny,
+      faltamEstimadas,
+      acimaDaMedia,
+      progressoPct,
+      probAcumuladaPct,
+      metaP50,
+      metaP90,
+      faltamP50,
+      faltamP90,
+      capturasPorHora,
+      etaSeg
+    };
+  }
+
+  function resumirEstatisticas(estado, opcoes) {
     const st = estado && typeof estado === 'object' ? estado : criarEstadoInicial();
     const capturasDesdeShiny = Math.max(0, Math.floor(Number(st.capturasDesdeShiny) || 0));
     const totalCapturados = Math.max(0, Math.floor(Number(st.totalCapturados) || 0));
@@ -363,15 +470,7 @@
     const maiorSecaConcluida = Math.max(0, Math.floor(Number(st.maiorSeca) || 0));
     const recordeSeca = Math.max(maiorSecaConcluida, capturasDesdeShiny);
     const menorSeca = st.menorSeca == null ? null : Math.max(0, Math.floor(Number(st.menorSeca) || 0));
-
-    let mediaAteShiny = null;
-    if (hist.length > 0) {
-      let soma = 0;
-      for (const h of hist) soma += Math.max(0, Number(h?.capturasAteShiny) || 0);
-      mediaAteShiny = arredondar(soma / hist.length, 1);
-    } else if (totalShinies > 0) {
-      mediaAteShiny = arredondar(Math.max(0, totalCapturados - capturasDesdeShiny) / totalShinies, 1);
-    }
+    const mediaAteShiny = calcularMediaAteShiny(st, capturasDesdeShiny, totalCapturados, totalShinies);
 
     const taxaShinyPct = totalCapturados > 0
       ? arredondar((totalShinies * 100) / totalCapturados, 3)
@@ -396,6 +495,8 @@
       maiorSecaConcluida,
       recordeSeca,
       taxaShinyPct,
+      taxaBaseShiny: clampTaxaBase(st.taxaBaseShiny, DEFAULT_TAXA_SHINY),
+      estimativa: estimarCapturasAteShiny(st, opcoes),
       topEspeciesAtual,
       ultimoShiny: hist[0] || null
     };
@@ -426,6 +527,7 @@
         STORAGE_PREFIX,
         MAX_HISTORICO,
         JANELA_SUPRESSAO_MERCADO_MS,
+        DEFAULT_TAXA_SHINY,
         criarEstadoInicial,
         normalizarEstado,
         normalizarCaptura,
@@ -435,6 +537,8 @@
         registrarCompraMercado,
         detectarCapturasPorColecao,
         extrairCapturasDeBatalha,
+        definirTaxaBaseShiny,
+        estimarCapturasAteShiny,
         resumirEstatisticas,
         ajustarContador,
         resetarSeca
@@ -498,7 +602,7 @@
 
   const ui = host.attachShadow({ mode: 'open' });
   ui.innerHTML = `<style>
-    :host{--bg:#0c121b;--bg2:#121b28;--bg3:#182436;--bd:#243347;--bd2:#344a66;--tx:#e6eef8;--tx2:#8fa4be;--ac:#5eead4;--acbg:#112e2e;--actx:#072623;--ok:#4ade80;--warn:#fbbf24;--gold:#facc15;--goldbg:#2a220c;--err:#f87171}
+    :host{display:block!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;--bg:#0c121b;--bg2:#121b28;--bg3:#182436;--bd:#243347;--bd2:#344a66;--tx:#e6eef8;--tx2:#8fa4be;--ac:#5eead4;--acbg:#112e2e;--actx:#072623;--ok:#4ade80;--warn:#fbbf24;--gold:#facc15;--goldbg:#2a220c;--err:#f87171}
     *{box-sizing:border-box}[hidden]{display:none!important}
     button,input{font:600 12px/1.2 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg2);color:var(--tx);border:1px solid var(--bd);border-radius:6px;padding:5px 8px}
     input[type=number]{font-weight:600;background:#090f18;min-width:0;width:72px;text-align:right;font-variant-numeric:tabular-nums}
@@ -525,6 +629,21 @@
     .hero.gold .hero-num{color:var(--gold)}
     .hero-r{text-align:right;font-size:10.5px;color:var(--tx2);min-width:0}
     .hero-r b{display:block;color:var(--ac);font-size:11px;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .est{background:var(--bg2);border:1px solid var(--bd);border-radius:7px;padding:7px 8px;display:flex;flex-direction:column;gap:5px}
+    .est.over{border-color:#665218;background:var(--goldbg)}
+    .est-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+    .est-main{font-size:12.5px;font-weight:700;color:var(--tx)}
+    .est.over .est-main{color:var(--gold)}
+    .est-badge{font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;background:var(--acbg);color:var(--ac);border:1px solid #1f4f4d;white-space:nowrap}
+    .est.over .est-badge{background:#382c0e;color:var(--warn);border-color:#665218}
+    .est-bar{height:6px;border-radius:999px;background:#080d14;border:1px solid var(--bd);overflow:hidden}
+    .est-fill{height:100%;width:0%;background:var(--ac)}
+    .est.over .est-fill{background:var(--gold)}
+    .est-det{font-size:10.5px;color:var(--tx2)}
+    .est-taxa{display:flex;align-items:center;gap:5px;padding-top:4px;border-top:1px solid #1b283b;font-size:10.5px;color:var(--tx2)}
+    .est-taxa label{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+    .est-taxa input{width:78px;padding:3px 6px;font-size:11px}
+    .est-taxa button{padding:3px 7px;font-size:10.5px;margin-left:auto}
     .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
     .kpi{background:var(--bg2);border:1px solid var(--bd);border-radius:6px;padding:5px 7px}
     .kpi span{display:block;font-size:9.5px;color:var(--tx2);text-transform:uppercase;letter-spacing:.03em}
@@ -570,6 +689,18 @@
         <span id="k-duracao">seca 0s</span>
       </div>
     </div>
+    <div class="est" id="est-box">
+      <div class="est-top">
+        <span class="est-main" id="k-faltam">Faltam ~1.000 capturas</span>
+        <span class="est-badge" id="k-est-origem">Base 1/1.000</span>
+      </div>
+      <div class="est-bar" id="est-bar"><div class="est-fill" id="est-fill"></div></div>
+      <div class="est-det" id="k-est-det">Chance acum.: 0,0% · 90% em ~2.302</div>
+      <div class="est-taxa">
+        <label for="in-taxa">Taxa base 1/<input id="in-taxa" type="number" min="2" max="1000000" step="10" value="1000" aria-label="Taxa base Shiny"></label>
+        <button id="btn-taxa" title="Salvar taxa base Shiny">Aplicar</button>
+      </div>
+    </div>
     <div class="kpis">
       <div class="kpi"><span>Total Shinies</span><b id="k-shinies">0</b><small id="k-taxa">0,000%</small></div>
       <div class="kpi"><span>Média / Shiny</span><b id="k-media">--</b><small id="k-total">0 cap.</small></div>
@@ -605,6 +736,9 @@
   const dotHdr = $('#dot-hdr');
   const pillTxt = $('#pill-txt');
   const heroBox = $('#hero-box');
+  const estBox = $('#est-box');
+  const estFill = $('#est-fill');
+  const inTaxa = $('#in-taxa');
   const listaEsp = $('#lista-esp');
   const tbHist = $('#tb-hist');
   const inVal = $('#in-val');
@@ -621,10 +755,28 @@
   let unsubs = [];
   let destruido = false;
 
+  function formatarOrigemEstimativa(est) {
+    if (est.origem === 'taxa_base') return `Base 1/${fmtInt(est.taxaBase)}`;
+    const alvoFmt = fmtInt(Math.round(est.alvoEsperado));
+    if (est.origem === 'hibrido') return `Híbrido · 1/${alvoFmt}`;
+    return `Histórico · 1/${alvoFmt}`;
+  }
+
   function atualizarPilula() {
     if (document.hidden || destruido) return;
-    const txt = '✦ ' + fmtInt(st.capturasDesdeShiny);
+    const est = estimarCapturasAteShiny(st);
+    const txt = est.faltamEstimadas > 0
+      ? `✦ ${fmtInt(st.capturasDesdeShiny)} · ~${fmtInt(est.faltamEstimadas)}`
+      : (est.acimaDaMedia > 0
+        ? `✦ ${fmtInt(st.capturasDesdeShiny)} (+${fmtInt(est.acimaDaMedia)})`
+        : `✦ ${fmtInt(st.capturasDesdeShiny)}`);
     if (pillTxt.textContent !== txt) pillTxt.textContent = txt;
+    const titulo = est.faltamEstimadas > 0
+      ? `Contador Shiny: ${fmtInt(st.capturasDesdeShiny)} capturas · Faltam ~${fmtInt(est.faltamEstimadas)} até o Shiny (meta ~${fmtInt(Math.round(est.alvoEsperado))})`
+      : (est.acimaDaMedia > 0
+        ? `Contador Shiny: ${fmtInt(st.capturasDesdeShiny)} capturas · Acima da média (+${fmtInt(est.acimaDaMedia)}, meta ~${fmtInt(Math.round(est.alvoEsperado))})`
+        : `Contador Shiny: ${fmtInt(st.capturasDesdeShiny)} capturas · Na média esperada (~${fmtInt(Math.round(est.alvoEsperado))})`);
+    if (btnAbrir.title !== titulo) btnAbrir.title = titulo;
     const clsBtn = alertaShiny ? 'shiny-hit' : '';
     if (btnAbrir.className !== clsBtn) btnAbrir.className = clsBtn;
     const clsDot = alertaShiny ? 'dot gold' : (conectadoHunt ? 'dot' : 'dot idle');
@@ -633,7 +785,9 @@
 
   function pintarPainel() {
     if (sec.hidden || document.hidden || destruido) return;
-    const r = resumirEstatisticas(st);
+    const agora = Date.now();
+    const r = resumirEstatisticas(st, { agora });
+    const est = r.estimativa;
     const clsDot = alertaShiny ? 'dot gold' : (conectadoHunt ? 'dot' : 'dot idle');
     if (dotHdr.className !== clsDot) dotHdr.className = clsDot;
     const heroCls = alertaShiny ? 'hero gold' : 'hero';
@@ -642,8 +796,34 @@
     $('#conta-tag').textContent = st.conta;
     $('#k-seca').textContent = fmtInt(r.capturasDesdeShiny);
     $('#k-mapa').textContent = controle.mapaAtual || st.ultimoMapa || 'Sem mapa';
-    const durSeg = Math.max(0, Math.round((Date.now() - (st.inicioSecaEm || Date.now())) / 1000));
+    const durSeg = Math.max(0, Math.round((agora - (st.inicioSecaEm || agora)) / 1000));
     $('#k-duracao').textContent = 'seca ' + fmtDuracao(durSeg);
+
+    const passouMedia = est.acimaDaMedia > 0 || (est.capturasDesdeShiny > 0 && est.capturasDesdeShiny >= est.alvoEsperado);
+    const estCls = passouMedia ? 'est over' : 'est';
+    if (estBox.className !== estCls) estBox.className = estCls;
+    const txtFaltam = est.acimaDaMedia > 0
+      ? `Acima da média (+${fmtInt(est.acimaDaMedia)})`
+      : (est.faltamEstimadas > 0
+        ? `Faltam ~${fmtInt(est.faltamEstimadas)} ${est.faltamEstimadas === 1 ? 'captura' : 'capturas'}`
+        : `Na média esperada (~${fmtInt(Math.round(est.alvoEsperado))})`);
+    $('#k-faltam').textContent = txtFaltam;
+    $('#k-est-origem').textContent = formatarOrigemEstimativa(est);
+    const larguraBar = `${Math.max(0, Math.min(100, est.progressoPct))}%`;
+    if (estFill.style.width !== larguraBar) estFill.style.width = larguraBar;
+    const detPartes = [
+      `Chance acum.: ${fmtDec(est.probAcumuladaPct, 1)}%`,
+      est.faltamP90 > 0 ? `90% em ~${fmtInt(est.faltamP90)}` : '90% atingido'
+    ];
+    if (est.etaSeg != null && est.etaSeg > 0) {
+      detPartes.push(`~${fmtDuracao(est.etaSeg)}`);
+    } else if (est.etaSeg === 0 && est.capturasPorHora != null) {
+      detPartes.push(`${fmtInt(Math.round(est.capturasPorHora))} cap/h`);
+    }
+    $('#k-est-det').textContent = detPartes.join(' · ');
+    if (document.activeElement !== inTaxa && ui.activeElement !== inTaxa) {
+      inTaxa.value = String(st.taxaBaseShiny || DEFAULT_TAXA_SHINY);
+    }
 
     $('#k-shinies').textContent = fmtInt(r.totalShinies);
     $('#k-taxa').textContent = fmtDec(r.taxaShinyPct, 3) + '%';
@@ -867,8 +1047,25 @@
     if (window.deckShiny) delete window.deckShiny;
   }
 
+  function aplicarTaxaBase() {
+    const taxa = definirTaxaBaseShiny(st, inTaxa.value);
+    inTaxa.value = String(taxa);
+    salvarEstado(st);
+    ultimoStatus = `Taxa base Shiny definida para 1/${fmtInt(taxa)}.`;
+    atualizarPilula();
+    pintarPainel();
+  }
+
   btnAbrir.onclick = abrir;
   $('#fechar').onclick = fechar;
+  $('#btn-taxa').onclick = aplicarTaxaBase;
+  inTaxa.onchange = aplicarTaxaBase;
+  inTaxa.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      aplicarTaxaBase();
+    }
+  });
   $('#btn-dec').onclick = () => {
     ajustarContador(st, Math.max(0, st.capturasDesdeShiny - 1));
     salvarEstado(st);
@@ -909,8 +1106,24 @@
   document.addEventListener('visibilitychange', onVisibilityChange);
 
   window.deckShiny = {
+    DEFAULT_TAXA_SHINY,
     estado: () => ({ ...st, porEspecieAtual: { ...st.porEspecieAtual }, historicoShinies: st.historicoShinies.slice() }),
     resumo: () => resumirEstatisticas(st),
+    estimarCapturasAteShiny: (estadoAlvo, opcoes) => {
+      if (estadoAlvo && typeof estadoAlvo === 'object' && ('capturasDesdeShiny' in estadoAlvo || 'totalShinies' in estadoAlvo || 'taxaBaseShiny' in estadoAlvo || 'historicoShinies' in estadoAlvo)) {
+        return estimarCapturasAteShiny(estadoAlvo, opcoes);
+      }
+      return estimarCapturasAteShiny(st, estadoAlvo || opcoes);
+    },
+    definirTaxaBaseShiny: (a, b) => {
+      if (a && typeof a === 'object') return definirTaxaBaseShiny(a, b);
+      const taxa = definirTaxaBaseShiny(st, a);
+      salvarEstado(st);
+      ultimoStatus = `Taxa base Shiny definida para 1/${fmtInt(taxa)}.`;
+      atualizarPilula();
+      pintarPainel();
+      return taxa;
+    },
     registrarCaptura: (cap) => aplicarCapturas([cap])[0] || null,
     ajustar: (n) => {
       const v = ajustarContador(st, n);

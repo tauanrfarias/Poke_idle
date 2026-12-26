@@ -8,8 +8,11 @@ const path = require('node:path');
 const pvp = require('../PokeIdleMulti/pvp.js');
 const ao2 = require('../PokeIdleMulti/ao2.js');
 const historico = require('../PokeIdleMulti/historico.js');
+const shiny = require('../PokeIdleMulti/shiny.js');
+const pricer = require('../extensions/rmt-auto/src/pricer.js');
 
 const lerFonte = nome => fs.readFileSync(path.join(__dirname, '..', 'PokeIdleMulti', nome), 'utf8');
+const lerRel = rel => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 
 test('pvp.assinaturaLista detecta mudanças sem JSON.stringify completo e escolher reutiliza _ctx sem regressão', () => {
   const base = [
@@ -70,7 +73,9 @@ test('painéis seguem restrições de leveza (sem backdrop-filter, sem blur giga
   const paineis = [
     ['PokeIdleMulti/pvp.js', lerFonte('pvp.js')],
     ['PokeIdleMulti/ao2.js', lerFonte('ao2.js')],
-    ['extensions/rmt-auto/src/ui.js', fs.readFileSync(path.join(__dirname, '..', 'extensions', 'rmt-auto', 'src', 'ui.js'), 'utf8')]
+    ['PokeIdleMulti/fps.js', lerFonte('fps.js')],
+    ['PokeIdleMulti/shiny.js', lerFonte('shiny.js')],
+    ['extensions/rmt-auto/src/ui.js', lerRel('extensions/rmt-auto/src/ui.js')]
   ];
   for (const [arquivo, src] of paineis) {
     assert.ok(!src.includes('backdrop-filter'), `${arquivo} não deve usar backdrop-filter`);
@@ -102,4 +107,141 @@ test('rmt-auto/ui.js e ao2.js posicionam #abrir e section sem clipping e respeit
   assert.ok(ao2Src.includes('cancelAnimationFrame(rafId)'), 'ao2.js deve cancelar rafId pendente ao fechar');
   assert.ok(ao2Src.includes("e.key === 'Escape' && !painel.hidden"), 'ao2.js deve guardar Escape com !painel.hidden');
   assert.ok(ao2Src.includes("addEventListener('keyup'"), 'ao2.js deve conter propagação de keyup');
+});
+
+test('integração coesa: 6 pílulas sem colisão, proteção Ultra, handoff PvP->Precificador, Shiny e lockstep Demo3', () => {
+  const pvpSrc = lerFonte('pvp.js');
+  const ao2Src = lerFonte('ao2.js');
+  const rmtUiSrc = lerRel('extensions/rmt-auto/src/ui.js');
+  const fpsSrc = lerFonte('fps.js');
+  const shinySrc = lerFonte('shiny.js');
+  const demo3Src = lerFonte('Demo3.cs');
+  const buildSh = lerRel('scripts/build-demo3.sh');
+
+  // 1. Todas as 6 pílulas flutuantes têm posições fixas sem colisão (5 na direita + 1 na esquerda)
+  const pilulasDireita = [
+    ['PvP', pvpSrc, /#abrir\{[^}]*position:fixed;[^}]*right:8px;[^}]*bottom:(\d+)%;[^}]*z-index:2147483500/, 12],
+    ['AO2', ao2Src, /#abrir\{[^}]*position:fixed;[^}]*right:8px;[^}]*bottom:(\d+)%;[^}]*z-index:2147483500/, 32],
+    ['RMT', rmtUiSrc, /#abrir\{[^}]*position:fixed;[^}]*right:8px;[^}]*bottom:(\d+)%;[^}]*z-index:2147483500/, 52],
+    ['FPS', fpsSrc, /#abrir\{[^}]*position:fixed;[^}]*right:8px;[^}]*bottom:(\d+)%;[^}]*z-index:2147483500/, 72],
+    ['Shiny', shinySrc, /#abrir\{[^}]*position:fixed;[^}]*right:8px;[^}]*bottom:(\d+)%;[^}]*z-index:2147483500/, 86],
+  ];
+  const bottomsDireita = [];
+  for (const [nome, src, re, esperado] of pilulasDireita) {
+    const m = src.match(re);
+    assert.ok(m, `Pílula ${nome} deve estar ancorada em right:8px com z-index 2147483500`);
+    assert.equal(Number(m[1]), esperado, `Pílula ${nome} deve ficar em bottom:${esperado}%`);
+    bottomsDireita.push(Number(m[1]));
+  }
+  const ordenados = [...bottomsDireita].sort((a, b) => a - b);
+  for (let i = 1; i < ordenados.length; i++) {
+    assert.ok(ordenados[i] - ordenados[i - 1] >= 14, `Pílulas na direita devem ter folga >= 14% (${ordenados.join(',')})`);
+  }
+  const mPrec = rmtUiSrc.match(/#abrir-precificador\{[^}]*position:fixed;[^}]*left:8px;[^}]*bottom:(\d+)%;[^}]*z-index:2147483500/);
+  assert.ok(mPrec, 'Pílula Precificador deve estar ancorada em left:8px com z-index 2147483500');
+  assert.equal(Number(mPrec[1]), 52, 'Pílula Precificador deve ficar em bottom:52% à esquerda');
+
+  // 2. Proteção :host contra CSS do Modo Ultra Economia em ui.js e shiny.js
+  for (const [arq, src] of [['extensions/rmt-auto/src/ui.js', rmtUiSrc], ['PokeIdleMulti/shiny.js', shinySrc]]) {
+    assert.ok(
+      /:host\{[^}]*display:block!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important/.test(src),
+      `${arq} deve proteger :host contra o Modo Ultra Economia`
+    );
+  }
+
+  // 3. Handoff PvP Upgrades RMT -> Precificador (alvoPrecificador + .rmt-prec-btn + registrarAnunciosPassivos)
+  assert.ok(pvpSrc.includes('rmt-prec-btn'), 'pvp.js deve renderizar botão .rmt-prec-btn nos cards de upgrade');
+  assert.ok(pvpSrc.includes('abrirPrecificador'), 'pvp.js deve acionar __pokeidleRmtAuto.abrirPrecificador');
+  assert.ok(
+    pvpSrc.includes('pricer?.registrarAnunciosPassivos?.(ev.linhasPagina, ev.moeda)'),
+    'pvp.js deve alimentar pricer.registrarAnunciosPassivos(linhas, moeda) durante a varredura'
+  );
+  assert.ok(rmtUiSrc.includes('ns.abrirPrecificador = abrirPrecificador;'), 'ui.js deve expor abrirPrecificador');
+
+  const timeBase = [
+    { id: '1', nome: 'Pidgey', especie: 'pidgey', poder: 4000, nivel: 80, alc: 2, tipos: ['NORMAL', 'FLYING'], pas: '' },
+    { id: '2', nome: 'Rattata', especie: 'rattata', poder: 3800, nivel: 80, alc: 1, tipos: ['NORMAL'], pas: '' }
+  ];
+  const ivsDet = { hp: 31, atk: 30, def: 29, spAtk: 32, spDef: 30, speed: 31 };
+  const anuncios = [
+    {
+      id: 9901,
+      tipo: 'pokemon',
+      moeda: 'gold',
+      preco: 120000,
+      estado: 'aberto',
+      vendedorId: 777,
+      ficha: {
+        speciesId: 3006,
+        nome: 'Mega Charizard',
+        level: 150,
+        poder: 18500,
+        qualidade: 1.62,
+        potencia: 5,
+        ivs: ivsDet,
+        ivTotal: 183,
+        xp: 45000,
+        xpTotal: 33800000,
+        tipos: ['FIRE', 'FLYING'],
+        passiva: 'burn',
+        alc: 3,
+        shiny: false,
+        lendario: false,
+        mega: true,
+        outland: false
+      }
+    }
+  ];
+
+  const upgrades = pvp.encontrarUpgradesRmt(timeBase, anuncios, {
+    modo: 'ranqueado',
+    moeda: 'gold',
+    saldoGold: 500000,
+    meuId: 1
+  });
+  assert.equal(upgrades.length, 1, 'encontrarUpgradesRmt deve detectar o upgrade válido');
+  const alvo = upgrades[0].alvoPrecificador;
+  assert.ok(alvo && typeof alvo === 'object', 'upgrade deve expor alvoPrecificador');
+  assert.equal(alvo.nome, 'Mega Charizard');
+  assert.equal(alvo.speciesId, 3006);
+  assert.equal(alvo.qualidade, 1.62);
+  assert.equal(alvo.potencia, 5);
+  assert.equal(alvo.iv, 183);
+  assert.deepEqual(alvo.ivs, ivsDet);
+  assert.equal(alvo.level, 150);
+  assert.equal(alvo.xp, 45000);
+  assert.equal(alvo.xpTotal, 33800000);
+  assert.equal(alvo.mega, true);
+  assert.equal(alvo.outland, false);
+  assert.equal(alvo.shiny, false);
+  assert.equal(alvo.lendario, false);
+
+  pricer.limparCache();
+  assert.equal(pricer.registrarAnunciosPassivos(anuncios, 'gold'), 1);
+  const cacheHit = pricer.obterCacheEspecie(alvo, { moedas: ['gold'] });
+  assert.equal(cacheHit.gold.length, 1, 'cache passivo alimentado pelo PvP deve casar exatamente com alvoPrecificador');
+  const rel = pricer.precificarPokemon(alvo, cacheHit.linhas, { meuId: 1 });
+  assert.equal(rel.ouros.faixa85.amostra, 1);
+  assert.equal(rel.ouros.faixa85.media, 120000);
+  pricer.limparCache();
+
+  // 4. Shiny expõe estimarCapturasAteShiny funcional
+  assert.equal(typeof shiny.estimarCapturasAteShiny, 'function');
+  const est = shiny.estimarCapturasAteShiny({ capturasDesdeShiny: 250, totalCapturados: 250, totalShinies: 0, taxaBaseShiny: 1000 });
+  assert.equal(est.alvoEsperado, 1000);
+  assert.equal(est.faltamEstimadas, 750);
+  assert.equal(est.progressoPct, 25);
+
+  // 5. Lockstep de 10 recursos entre Demo3.cs e build-demo3.sh + MessageBox atualizado
+  const recursos10 = [
+    'ao2.js', 'historico.js', 'pvp.js', 'fps.js', 'shiny.js',
+    'rmt-core.js', 'rmt-hook.js', 'rmt-engine.js', 'rmt-pricer.js', 'rmt-ui.js'
+  ];
+  for (const res of recursos10) {
+    assert.ok(demo3Src.includes(`"${res}"`), `Demo3.cs deve referenciar recurso embutido ${res}`);
+    assert.ok(buildSh.includes(`,${res}'`), `build-demo3.sh deve embutir recurso ${res}`);
+  }
+  assert.ok(demo3Src.includes('Upgrades RMT completo'), 'Demo3.cs MessageBox deve mencionar Upgrades RMT completo');
+  assert.ok(demo3Src.includes('Precificador na borda esquerda'), 'Demo3.cs MessageBox deve mencionar Precificador na borda esquerda');
+  assert.ok(demo3Src.includes('Estimativa Shiny'), 'Demo3.cs MessageBox deve mencionar Estimativa Shiny');
 });

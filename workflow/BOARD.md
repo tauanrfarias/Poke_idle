@@ -45,6 +45,8 @@ Legenda de dono: `[ChatGPT]` | `[Antigravity]` | `[Usuário]`
 
 ## Concluído
 
+- [x] **[ChatGPT]** #014 atualizou e instalou a previsão Shiny com a taxa da sessão, duração da isca e chance em 24 h. 100/100 testes.
+
 - [x] **[ChatGPT]** Sessão #013 instalou a previsão em dias por espécie e a consulta automática de gemas e ouro nas fichas. 98/98 testes passaram.
 
 - [x] **[ChatGPT]** Sessão #012 publicou o código da #010 em `tauanrfarias/Poke_idle`, branch `feat/pvp-triage-v2` (c5afa0e).

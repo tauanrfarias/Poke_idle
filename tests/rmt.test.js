@@ -486,7 +486,18 @@ test('hook WebSocket Proxy preserva instanceof, constantes estáticas, subclasse
   assert.equal(sub.pingSub(), 'sub-ok');
   assert.equal(hook.conectado(), true);
 
-  sub.dispatch('message', { data: JSON.stringify({ t: 'welcome', estado: { id: 7, nick: 'Ash', gold: 12345, orbs: 9 } }) });
+  assert.equal(hook.dadosShiny(), null);
+  sub.dispatch('message', { data: JSON.stringify({ t: 'welcome', chanceShiny: 0.000025, shinyLooks: { 25: 123 },
+    estado: { id: 7, nick: 'Ash', gold: 12345, orbs: 9, loja: { boosts: { shiny: 123456 } } } }) });
+  assert.deepEqual({ ...hook.dadosShiny() }, { conta: '7', chance: 0.000025, iscaAte: 123456 });
+  assert.equal(hook.temFormaShiny('7', 25), true);
+  assert.equal(hook.temFormaShiny('7', 26), false);
+  assert.equal(hook.temFormaShiny('7', 2001), null);
+  assert.equal(hook.temFormaShiny('8', 25), null);
+  sub.dispatch('message', { data: JSON.stringify({ t: 'estado', estado: { loja: {
+    boosts: { shiny: 123456 }, boostsPausados: { shiny: 800 }
+  } } }) });
+  assert.equal(hook.dadosShiny().iscaAte, 0);
   assert.deepEqual({ ...hook.eu() }, { id: 7, nick: 'Ash', gold: 12345, orbs: 9 });
 
   sub.dispatch('message', { data: JSON.stringify({ t: 'market', aba: 'vitrine', linhas: [{ id: 1 }] }) });

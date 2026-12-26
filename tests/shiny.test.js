@@ -10,6 +10,7 @@ const shiny = require('../PokeIdleMulti/shiny.js');
 
 test('dias por espécie sobrevivem a outro shiny, ajuste, reinício e recarga', () => {
   const st = shiny.criarEstadoInicial('a', 0);
+  shiny.definirTaxaBaseShiny(st, 1000);
   st.alvoShiny = 'Flabébé';
   for (let em = 0; em < 10; em++) shiny.processarCaptura(st, { speciesId: 1, nome: 'Flabebe', em });
   shiny.processarCaptura(st, { nome: 'Outro', shiny: true, em: 20 });
@@ -395,168 +396,73 @@ test('shiny.js segue todas as restrições ADR-005, posicionamento em bottom:86%
   assert.ok(src.includes('definirTaxaBaseShiny:'), 'window.deckShiny deve expor definirTaxaBaseShiny');
 });
 
-test('taxaBaseShiny: inicialização, normalização retrocompatível e clamping em definirTaxaBaseShiny', () => {
-  assert.equal(shiny.DEFAULT_TAXA_SHINY, 1000);
-
-  const estado = shiny.criarEstadoInicial('conta-taxa', 10_000);
-  assert.equal(estado.taxaBaseShiny, 1000);
-
-  // Retrocompatibilidade com estados salvos antigos sem taxaBaseShiny
-  const legado = shiny.normalizarEstado({
-    versao: 1,
-    conta: 'legado',
-    capturasDesdeShiny: 120,
-    totalCapturados: 120,
-    totalShinies: 0,
-    maiorSeca: 0,
-    menorSeca: null,
-    porEspecieAtual: {},
-    historicoShinies: []
-  }, 'legado');
-  assert.equal(legado.taxaBaseShiny, 1000);
-
-  // Clamping na normalização
-  assert.equal(shiny.normalizarEstado({ taxaBaseShiny: 500 }, 'c').taxaBaseShiny, 500);
-  assert.equal(shiny.normalizarEstado({ taxaBaseShiny: 1 }, 'c').taxaBaseShiny, 2);
-  assert.equal(shiny.normalizarEstado({ taxaBaseShiny: -50 }, 'c').taxaBaseShiny, 2);
-  assert.equal(shiny.normalizarEstado({ taxaBaseShiny: 9_999_999 }, 'c').taxaBaseShiny, 1_000_000);
-  assert.equal(shiny.normalizarEstado({ taxaBaseShiny: 'invalido' }, 'c').taxaBaseShiny, 1000);
-
-  // definirTaxaBaseShiny
-  assert.equal(shiny.definirTaxaBaseShiny(estado, 512), 512);
-  assert.equal(estado.taxaBaseShiny, 512);
-  assert.equal(shiny.definirTaxaBaseShiny(estado, 1), 2);
-  assert.equal(estado.taxaBaseShiny, 2);
-  assert.equal(shiny.definirTaxaBaseShiny(estado, 5_000_000), 1_000_000);
-  assert.equal(estado.taxaBaseShiny, 1_000_000);
-  assert.equal(shiny.definirTaxaBaseShiny(estado, Number.NaN), 1000);
-  assert.equal(estado.taxaBaseShiny, 1000);
-  assert.throws(() => shiny.definirTaxaBaseShiny(null, 500), TypeError);
+test('taxa não presumida, migração do antigo padrão e persistência manual explícita', () => {
+  const st = shiny.normalizarEstado({ versao: 1, taxaBaseShiny: 1000, capturasDesdeShiny: 120,
+    alvoShiny: 'X', ritmoManual: 50, totalShinies: 4, totalCapturados: 800 });
+  assert.equal(shiny.DEFAULT_TAXA_SHINY, null);
+  assert.equal(st.taxaBaseShiny, null);
+  assert.equal(st.capturasDesdeShiny, 120);
+  assert.equal(shiny.estimarDiasShiny(st).mediaDias, null);
+  assert.equal(shiny.estimarCapturasAteShiny(st).origem, 'indisponivel');
+  assert.equal(shiny.normalizarEstado({ taxaBaseShiny: 500 }).taxaBaseShiny, 500);
+  for (const invalido of [NaN, -50, 1, 1e7, '']) assert.equal(shiny.definirTaxaBaseShiny(st, invalido), null);
+  shiny.definirTaxaBaseShiny(st, 1000);
+  assert.equal(shiny.normalizarEstado(st).taxaBaseShiny, 1000);
+  assert.equal(shiny.estimarDiasShiny(st).mediaDias, 20);
 });
 
-test('estimarCapturasAteShiny: modos taxa_base, hibrido e historico + probabilidades P50/P90 e ETA', () => {
-  const t0 = 1_700_000_000_000;
-  const estado = shiny.criarEstadoInicial('conta-est', t0);
+test('sessão prevalece, isca expira antes do prazo e outra conta não herda a taxa', t => {
+  const st = shiny.criarEstadoInicial('7', 0);
+  st.alvoShiny = 'X';
+  st.ritmoManual = 24;
+  const sessao = { conta: '7', chance: 0.01, iscaAte: 12 * 3600000 };
+  globalThis.__pokeidleRmtAuto = { hook: { dadosShiny: () => sessao } };
+  t.after(() => { delete globalThis.__pokeidleRmtAuto; });
+  shiny.definirTaxaBaseShiny(st, 500);
+  const e = shiny.estimarDiasShiny(st, 0);
+  assert.equal(e.origem, 'servidor');
+  assert.equal(e.taxa, 100);
+  assert.equal(e.horasIsca, 12);
+  assert.ok(Math.abs(e.chanceDia - (1 - 0.98 ** 12 * 0.99 ** 12)) < 1e-12);
+  assert.ok(Math.abs(e.mediaDias * 24 - (50 + 50 * 0.98 ** 12)) < 1e-10);
+  for (const [dias, chance] of [[e.dias50, 0.5], [e.dias90, 0.9]]) {
+    const n = Math.round(dias * 24);
+    assert.ok(1 - 0.98 ** 12 * 0.99 ** (n - 12) >= chance);
+    assert.ok(1 - 0.98 ** 12 * 0.99 ** (n - 13) < chance);
+  }
+  const depois = shiny.estimarDiasShiny(st, sessao.iscaAte);
+  assert.equal(depois.mediaDias, 100 / 24);
+  st.capturasDesdeShiny = 5000;
+  assert.deepEqual(shiny.estimarDiasShiny(st, sessao.iscaAte), depois);
+  sessao.chance = 0.5;
+  assert.equal(shiny.estimarDiasShiny(st, 0).dias90, 1 / 24);
+  assert.equal(shiny.estimarCapturasAteShiny(shiny.criarEstadoInicial('8')).taxaBase, null);
+});
 
-  // 1) Sem histórico (0 shinies): usa taxa_base padrão (1/1000)
-  const e0 = shiny.estimarCapturasAteShiny(estado, { agora: t0 });
-  assert.equal(e0.origem, 'taxa_base');
-  assert.equal(e0.taxaBase, 1000);
-  assert.equal(e0.alvoEsperado, 1000);
-  assert.equal(e0.capturasDesdeShiny, 0);
-  assert.equal(e0.faltamEstimadas, 1000);
-  assert.equal(e0.acimaDaMedia, 0);
-  assert.equal(e0.progressoPct, 0);
-  assert.equal(e0.probAcumuladaPct, 0);
-  assert.equal(e0.metaP50, 693);
-  assert.equal(e0.metaP90, 2302);
-  assert.equal(e0.faltamP50, 693);
-  assert.equal(e0.faltamP90, 2302);
-  assert.equal(e0.capturasPorHora, null);
-  assert.equal(e0.etaSeg, null);
+test('espécie rara mantém probabilidade diária e ausência de forma bloqueia previsão', t => {
+  const st = shiny.criarEstadoInicial('7', 0);
+  st.alvoShiny = 'X';
+  st.ritmoManual = 0.5;
+  shiny.definirTaxaBaseShiny(st, 100);
+  shiny.processarCaptura(st, { nome: 'X', speciesId: 25, em: 1 });
+  assert.equal(shiny.estimarDiasShiny(st, 100).chanceDia, 0.005);
+  globalThis.__pokeidleRmtAuto = { hook: { temFormaShiny: (_, id) => id !== 25 } };
+  t.after(() => { delete globalThis.__pokeidleRmtAuto; });
+  const e = shiny.estimarDiasShiny(shiny.normalizarEstado(st), 100);
+  assert.equal(e.elegivel, false);
+  assert.equal(e.mediaDias, null);
+});
 
-  // 2) 150 capturas em 600s (10 min): calcula progresso, probAcumuladaPct e ETA
-  estado.capturasDesdeShiny = 150;
-  estado.totalCapturados = 150;
-  const e150 = shiny.estimarCapturasAteShiny(estado, { agora: t0 + 600_000 });
-  assert.equal(e150.origem, 'taxa_base');
-  assert.equal(e150.faltamEstimadas, 850);
-  assert.equal(e150.acimaDaMedia, 0);
-  assert.equal(e150.progressoPct, 15);
-  assert.equal(e150.probAcumuladaPct, 13.9);
-  assert.equal(e150.faltamP50, 543);
-  assert.equal(e150.faltamP90, 2152);
-  assert.equal(e150.capturasPorHora, 900);
-  assert.equal(e150.etaSeg, 3400);
-
-  // ETA fica null se < 30s ou < 3 capturas
-  const eCurto = shiny.estimarCapturasAteShiny(estado, { agora: t0 + 29_000 });
-  assert.equal(eCurto.etaSeg, null);
-  assert.equal(eCurto.capturasPorHora, null);
-
-  // Override via taxaBase da conta e via opcoes.taxaBase
-  shiny.definirTaxaBaseShiny(estado, 500);
-  const eConta = shiny.estimarCapturasAteShiny(estado, { agora: t0 + 600_000 });
-  assert.equal(eConta.taxaBase, 500);
-  assert.equal(eConta.alvoEsperado, 500);
-  assert.equal(eConta.faltamEstimadas, 350);
-
-  const eOverride = shiny.estimarCapturasAteShiny(estado, { agora: t0 + 600_000, taxaBase: 2000 });
-  assert.equal(eOverride.taxaBase, 2000);
-  assert.equal(eOverride.alvoEsperado, 2000);
-  assert.equal(eOverride.faltamEstimadas, 1850);
-
-  // 3) Modo híbrido (1 shiny -> peso 1/3; 2 shinies -> peso 1/2)
-  shiny.definirTaxaBaseShiny(estado, 1000);
-  estado.capturasDesdeShiny = 100;
-  estado.totalShinies = 1;
-  estado.historicoShinies = [{ nome: 'Pikachu', capturasAteShiny: 400, duracaoSeg: 100, em: t0 }];
-  const eHib1 = shiny.estimarCapturasAteShiny(estado, { agora: t0 + 10_000 });
-  assert.equal(eHib1.origem, 'hibrido');
-  assert.equal(eHib1.alvoEsperado, 800); // 400*(1/3) + 1000*(2/3) = 800
-  assert.equal(eHib1.faltamEstimadas, 700);
-
-  estado.totalShinies = 2;
-  estado.historicoShinies = [
-    { nome: 'Eevee', capturasAteShiny: 400, duracaoSeg: 100, em: t0 },
-    { nome: 'Pikachu', capturasAteShiny: 400, duracaoSeg: 100, em: t0 - 1000 }
-  ];
-  const eHib2 = shiny.estimarCapturasAteShiny(estado, { agora: t0 + 10_000 });
-  assert.equal(eHib2.origem, 'hibrido');
-  assert.equal(eHib2.alvoEsperado, 700); // 400*0.5 + 1000*0.5 = 700
-  assert.equal(eHib2.faltamEstimadas, 600);
-
-  // Forçar modo 'historico' com < 3 shinies
-  const eForcaHist = shiny.estimarCapturasAteShiny(estado, { modo: 'historico', agora: t0 + 10_000 });
-  assert.equal(eForcaHist.origem, 'historico');
-  assert.equal(eForcaHist.alvoEsperado, 400);
-  assert.equal(eForcaHist.faltamEstimadas, 300);
-
-  // 4) >= 3 shinies no modo 'auto' usa 100% histórico
-  estado.totalShinies = 3;
-  estado.historicoShinies.push({ nome: 'Abra', capturasAteShiny: 1000, duracaoSeg: 100, em: t0 - 2000 });
-  // Média: (400 + 400 + 1000) / 3 = 600
-  const eHist = shiny.estimarCapturasAteShiny(estado, { agora: t0 + 10_000 });
-  assert.equal(eHist.origem, 'historico');
-  assert.equal(eHist.alvoEsperado, 600);
-  assert.equal(eHist.faltamEstimadas, 500);
-
-  // Forçar modo 'taxa' mesmo com >= 3 shinies
-  const eForcaTaxa = shiny.estimarCapturasAteShiny(estado, { modo: 'taxa', agora: t0 + 10_000 });
-  assert.equal(eForcaTaxa.origem, 'taxa_base');
-  assert.equal(eForcaTaxa.alvoEsperado, 1000);
-  assert.equal(eForcaTaxa.faltamEstimadas, 900);
-
-  // 5) Seca acima da média esperada (acimaDaMedia > 0, faltamEstimadas = 0, progressoPct = 100, etaSeg = 0)
-  estado.capturasDesdeShiny = 720;
-  const eAcima = shiny.estimarCapturasAteShiny(estado, { agora: t0 + 120_000 });
-  assert.equal(eAcima.origem, 'historico');
-  assert.equal(eAcima.faltamEstimadas, 0);
-  assert.equal(eAcima.acimaDaMedia, 120);
-  assert.equal(eAcima.progressoPct, 100);
-  assert.equal(eAcima.etaSeg, 0);
-  assert.ok(eAcima.capturasPorHora > 0);
-
-  // 6) Caso extremo p = 1 (média histórica = 1) não gera NaN/Infinity
-  const estExtremo = shiny.criarEstadoInicial('extremo', t0);
-  estExtremo.totalShinies = 3;
-  estExtremo.historicoShinies = [
-    { nome: 'A', capturasAteShiny: 1, duracaoSeg: 1, em: t0 },
-    { nome: 'B', capturasAteShiny: 1, duracaoSeg: 1, em: t0 },
-    { nome: 'C', capturasAteShiny: 1, duracaoSeg: 1, em: t0 }
-  ];
-  const eUm = shiny.estimarCapturasAteShiny(estExtremo, { agora: t0 });
-  assert.equal(eUm.alvoEsperado, 1);
-  assert.equal(eUm.metaP50, 1);
-  assert.equal(eUm.metaP90, 1);
-  assert.equal(eUm.faltamEstimadas, 1);
-
-  // 7) resumirEstatisticas embute estimativa e taxaBaseShiny sem quebrar campos existentes
-  const resumo = shiny.resumirEstatisticas(estado, { agora: t0 + 120_000 });
-  assert.equal(resumo.taxaBaseShiny, 1000);
-  assert.equal(resumo.estimativa.origem, 'historico');
-  assert.equal(resumo.estimativa.acimaDaMedia, 120);
-  assert.equal(resumo.mediaAteShiny, 600);
+test('taxa manual, prazos e ETA são futuros mesmo depois de uma seca longa', () => {
+  const st = shiny.criarEstadoInicial('a', 0);
+  st.capturasDesdeShiny = 2000;
+  shiny.definirTaxaBaseShiny(st, 1000);
+  const est = shiny.resumirEstatisticas(st, { agora: 3600000 }).estimativa;
+  assert.equal(est.origem, 'manual');
+  assert.equal(est.faltamEstimadas, 1000);
+  assert.equal(est.faltamP50, 693);
+  assert.equal(est.faltamP90, 2302);
+  assert.equal(est.etaSeg, 1800);
 });
 
 test('concatenação limpa ao2.js + historico.js + pvp.js + fps.js + shiny.js compila sem erro de sintaxe', () => {

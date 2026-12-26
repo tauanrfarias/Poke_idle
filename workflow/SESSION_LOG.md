@@ -4,6 +4,12 @@
 
 ---
 
+## Sessão #014 — 2026-12-26 — [ChatGPT]
+- Base 06ad3b0 em feat/pvp-triage-v2. Implementada e instalada a ADR-014. Validação ao vivo pendente.
+- Passaram node --test tests/*.test.js (100/100), node --check nos 10 JS, bash -n em scripts/build-demo3.sh e scripts/sync-rmt-extension.sh, bash scripts/build-demo3.sh (BUILD_AND_INSTALL_OK), cmp do hook.js e grep do contador instalado, git diff --check.
+
+---
+
 ## Sessão #013 — 2026-12-26 — [ChatGPT]
 - Base 36264b2 em feat/pvp-triage-v2. Previsão em dias por espécie, preços ao abrir ficha e instalação da Demo 3. ADR-013.
 - Comandos executados com sucesso — node --test tests/*.test.js (98/98), node --check nos 10 JS, bash -n em scripts/build-demo3.sh e scripts/sync-rmt-extension.sh, bash scripts/build-demo3.sh (BUILD_AND_INSTALL_OK, incluindo /instalar, /verificar e node --check no JS instalado). Manifesto, igualdade do ui.js e presença do contador instalado conferidos.

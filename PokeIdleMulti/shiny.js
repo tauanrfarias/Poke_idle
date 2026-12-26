@@ -4,7 +4,7 @@
   const STORAGE_PREFIX = 'pokeidle_deck_shiny_v1:';
   const MAX_HISTORICO = 50;
   const JANELA_SUPRESSAO_MERCADO_MS = 8000;
-  const DEFAULT_TAXA_SHINY = 1000;
+  const DEFAULT_TAXA_SHINY = null;
   const MIN_TAXA_SHINY = 2;
   const MAX_TAXA_SHINY = 1000000;
   const RE_EVENTO_CAPTURA = /^(captura|capturado|catch|pegou|poke_?captur|wild_?catch)/i;
@@ -19,7 +19,7 @@
     if (valor == null || valor === '') return fallback;
     const n = Number(valor);
     if (!Number.isFinite(n)) return fallback;
-    return Math.min(MAX_TAXA_SHINY, Math.max(MIN_TAXA_SHINY, Math.round(n)));
+    return n >= MIN_TAXA_SHINY && n <= MAX_TAXA_SHINY ? Math.round(n) : fallback;
   }
 
   function limparConta(conta) {
@@ -30,7 +30,7 @@
   function criarEstadoInicial(conta = 'default', agora = Date.now()) {
     const ts = Number.isFinite(Number(agora)) ? Number(agora) : Date.now();
     return {
-      versao: 1,
+      versao: 2,
       conta: limparConta(conta),
       capturasDesdeShiny: 0,
       inicioSecaEm: ts,
@@ -80,7 +80,7 @@
     }
     const menor = raw.menorSeca == null ? null : nonNeg(raw.menorSeca, null);
     return {
-      versao: 1,
+      versao: 2,
       conta: limparConta(raw.conta || conta),
       capturasDesdeShiny: nonNeg(raw.capturasDesdeShiny, 0),
       inicioSecaEm: Number.isFinite(Number(raw.inicioSecaEm)) ? Number(raw.inicioSecaEm) : base.inicioSecaEm,
@@ -88,7 +88,7 @@
       totalShinies: nonNeg(raw.totalShinies, 0),
       maiorSeca: nonNeg(raw.maiorSeca, 0),
       menorSeca: menor,
-      taxaBaseShiny: clampTaxaBase(raw.taxaBaseShiny, DEFAULT_TAXA_SHINY),
+      taxaBaseShiny: raw.versao !== 2 && Number(raw.taxaBaseShiny) === 1000 ? null : clampTaxaBase(raw.taxaBaseShiny),
       alvoShiny: String(raw.alvoShiny || '').trim().slice(0, 64),
       ritmoManual: ritmoValido(raw.ritmoManual),
       diasCaptura: Array.isArray(raw.diasCaptura) ? raw.diasCaptura.filter(d =>
@@ -137,10 +137,14 @@
       const inicio = dia && cap.em - dia.inicio < 7 * DIA_MS
         ? dia.inicio + Math.floor((cap.em - dia.inicio) / DIA_MS) * DIA_MS : cap.em;
       while (dias.length && dias[0].inicio <= inicio - 7 * DIA_MS) dias.shift();
-      dia = { inicio, contagens: {} };
+      dia = { inicio, contagens: {}, especies: {} };
       dias.push(dia);
     }
     // O mesmo Pokémon pode chegar com nome de exibição e ID diferentes.
+    if (Number(cap.speciesId) > 0) {
+      dia.especies ??= {};
+      dia.especies['#' + chaveAlvo(cap.nome)] = Number(cap.speciesId);
+    }
     for (const chave of new Set([chaveAlvo(cap.nome), chaveAlvo(cap.speciesId)])) {
       if (chave) dia.contagens['#' + chave] = (dia.contagens['#' + chave] || 0) + 1;
     }
@@ -154,11 +158,14 @@
     const qtd = dias.reduce((total, d) => total + (Number(d.contagens['#' + alvo]) || 0), 0);
     const manual = ritmoValido(st.ritmoManual);
     const ritmo = manual || (qtd >= 3 && horas >= 1 ? qtd * 24 / horas : 0);
-    const taxa = clampTaxaBase(st.taxaBaseShiny);
-    // Tentativas independentes a partir de agora, sem descontar a seca anterior.
-    const prazo = p => ritmo ? Math.ceil(Math.log1p(-p) / Math.log1p(-1 / taxa)) / ritmo : null;
-    return { qtd, horas, ritmo, taxa, manual: !!manual, mediaDias: ritmo ? taxa / ritmo : null,
-      dias50: prazo(0.5), dias90: prazo(0.9) };
+    const id = Number(alvo) || dias.findLast(d => d.especies?.['#' + alvo])?.especies['#' + alvo];
+    const elegivel = globalThis.__pokeidleRmtAuto?.hook?.temFormaShiny?.(st.conta, id);
+    if (elegivel === false) return { qtd, horas, ritmo, manual: !!manual, elegivel, mediaDias: null, dias50: null, dias90: null, chanceDia: null };
+    const est = estimarCapturasAteShiny(st, { agora, ritmo });
+    const emDias = n => ritmo && n != null ? n / ritmo : null;
+    return { qtd, horas, ritmo, elegivel, manual: !!manual, taxa: est.taxaBase, origem: est.origem,
+      mediaDias: emDias(est.alvoEsperado), dias50: emDias(est.metaP50), dias90: emDias(est.metaP90),
+      chanceDia: ritmo ? est.chanceDia : null, horasIsca: est.horasIsca };
   }
 
   function processarCaptura(estado, captura) {
@@ -435,76 +442,42 @@
     const st = estado && typeof estado === 'object' ? estado : criarEstadoInicial();
     const opts = opcoes && typeof opcoes === 'object' ? opcoes : {};
     const capturasDesdeShiny = Math.max(0, Math.floor(Number(st.capturasDesdeShiny) || 0));
-    const totalCapturados = Math.max(0, Math.floor(Number(st.totalCapturados) || 0));
-    const totalShinies = Math.max(0, Math.floor(Number(st.totalShinies) || 0));
-    const mediaAteShiny = calcularMediaAteShiny(st, capturasDesdeShiny, totalCapturados, totalShinies);
+    const hook = globalThis.__pokeidleRmtAuto?.hook;
+    const sessao = hook?.dadosShiny?.();
+    const servidor = sessao && sessao.conta === st.conta && sessao.chance > 0 && sessao.chance <= 1;
+    const taxa = servidor ? 1 / sessao.chance : clampTaxaBase(opts.taxaBase ?? st.taxaBaseShiny);
+    const origem = servidor ? 'servidor' : taxa ? 'manual' : 'indisponivel';
+    const agora = opts.agora ?? Date.now();
+    const duracao = agora - st.inicioSecaEm;
+    const ritmo = opts.ritmo ?? (capturasDesdeShiny >= 3 && duracao >= 3600000
+      ? capturasDesdeShiny * DIA_MS / duracao : 0);
+    const horasIsca = servidor ? Math.max(0, (sessao.iscaAte - (hook.agoraServidor?.() ?? agora)) / 3600000) : 0;
+    const base = { origem, taxaBase: taxa, capturasDesdeShiny, horasIsca, capturasPorHora: ritmo ? ritmo / 24 : null };
+    if (!taxa) return { ...base, alvoEsperado: null, faltamEstimadas: null, metaP50: null,
+      metaP90: null, faltamP50: null, faltamP90: null, chanceDia: null, etaSeg: null };
 
-    const modoRaw = String(opts.modo || 'auto').toLowerCase();
-    const modo = (modoRaw === 'historico' || modoRaw === 'taxa') ? modoRaw : 'auto';
-    const temTaxaOpt = opts.taxaBase != null && opts.taxaBase !== '' && Number.isFinite(Number(opts.taxaBase));
-    const taxaBaseEfetiva = temTaxaOpt
-      ? clampTaxaBase(opts.taxaBase, DEFAULT_TAXA_SHINY)
-      : clampTaxaBase(st.taxaBaseShiny, DEFAULT_TAXA_SHINY);
-
-    let alvoEsperado;
-    let origem;
-    if (modo === 'taxa' || totalShinies === 0 || !(mediaAteShiny > 0)) {
-      alvoEsperado = taxaBaseEfetiva;
-      origem = 'taxa_base';
-    } else if (modo === 'historico' || totalShinies >= 3) {
-      alvoEsperado = Math.max(1, mediaAteShiny);
-      origem = 'historico';
-    } else {
-      const pesoHist = totalShinies / (totalShinies + 2);
-      alvoEsperado = arredondar(mediaAteShiny * pesoHist + taxaBaseEfetiva * (1 - pesoHist), 1);
-      origem = 'hibrido';
+    // O ritmo já mede capturas bem-sucedidas. Não reaplicar o fator da bola.
+    // Após o fim da isca, a probabilidade volta ao valor da sessão.
+    const p = 1 / taxa;
+    const bonus = Math.min(1, 2 * p);
+    const n = Math.floor(ritmo * horasIsca / 24);
+    const logFalha = (q, k) => k > 0 ? k * Math.log1p(-q) : 0;
+    const logIsca = logFalha(bonus, n);
+    const media = -Math.expm1(logIsca) / bonus + Math.exp(logIsca) / p;
+    function quantil(prob) {
+      const limite = Math.log1p(-prob);
+      if (logIsca <= limite) return bonus === 1 ? 1 : Math.ceil(limite / Math.log1p(-bonus));
+      return n + (p === 1 ? 1 : Math.ceil((limite - logIsca) / Math.log1p(-p)));
     }
-
-    const faltamEstimadas = Math.max(0, Math.round(alvoEsperado - capturasDesdeShiny));
-    const acimaDaMedia = Math.max(0, Math.round(capturasDesdeShiny - alvoEsperado));
-    const progressoPct = alvoEsperado > 0
-      ? Math.min(100, arredondar((capturasDesdeShiny / alvoEsperado) * 100, 1))
-      : 0;
-
-    const p = Math.min(1, Math.max(1e-7, 1 / Math.max(1, alvoEsperado)));
-    const probAcumuladaPct = capturasDesdeShiny > 0
-      ? arredondar((1 - Math.pow(1 - p, capturasDesdeShiny)) * 100, 1)
-      : 0;
-    const metaP50 = p >= 1 ? 1 : Math.ceil(Math.log(0.5) / Math.log(1 - p));
-    const metaP90 = p >= 1 ? 1 : Math.ceil(Math.log(0.1) / Math.log(1 - p));
-    const faltamP50 = Math.max(0, metaP50 - capturasDesdeShiny);
-    const faltamP90 = Math.max(0, metaP90 - capturasDesdeShiny);
-
-    const agora = Number.isFinite(Number(opts.agora)) ? Number(opts.agora) : Date.now();
-    const inicioSecaEm = Number.isFinite(Number(st.inicioSecaEm)) ? Number(st.inicioSecaEm) : agora;
-    const duracaoSeg = Math.max(0, Math.round((agora - inicioSecaEm) / 1000));
-
-    let capturasPorHora = null;
-    let etaSeg = null;
-    if (capturasDesdeShiny >= 3 && duracaoSeg >= 30) {
-      capturasPorHora = arredondar((capturasDesdeShiny * 3600) / duracaoSeg, 1);
-      etaSeg = faltamEstimadas > 0
-        ? Math.round((faltamEstimadas * duracaoSeg) / capturasDesdeShiny)
-        : 0;
-    }
-
-    return {
-      origem,
-      modo,
-      taxaBase: taxaBaseEfetiva,
-      alvoEsperado,
-      capturasDesdeShiny,
-      faltamEstimadas,
-      acimaDaMedia,
-      progressoPct,
-      probAcumuladaPct,
-      metaP50,
-      metaP90,
-      faltamP50,
-      faltamP90,
-      capturasPorHora,
-      etaSeg
-    };
+    const metaP50 = quantil(0.5);
+    const metaP90 = quantil(0.9);
+    // Interpolar dias com contagens fracionárias, inclusive espécies com menos de uma captura/dia.
+    const hoje = Math.floor(ritmo);
+    const logHoje = logFalha(bonus, Math.min(hoje, n)) + logFalha(p, hoje - n);
+    const chanceDia = ritmo ? -Math.expm1(logHoje) + Math.exp(logHoje) * (ritmo - hoje) * (hoje < n ? bonus : p) : null;
+    return { ...base, alvoEsperado: media, faltamEstimadas: Math.round(media),
+      metaP50, metaP90, faltamP50: metaP50, faltamP90: metaP90, chanceDia,
+      etaSeg: ritmo ? Math.round(media * 86400 / ritmo) : null };
   }
 
   function resumirEstatisticas(estado, opcoes) {
@@ -677,15 +650,11 @@
     .hero-r{text-align:right;font-size:10.5px;color:var(--tx2);min-width:0}
     .hero-r b{display:block;color:var(--ac);font-size:11px;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .est{background:var(--bg2);border:1px solid var(--bd);border-radius:7px;padding:7px 8px;display:flex;flex-direction:column;gap:5px}
-    .est.over{border-color:#665218;background:var(--goldbg)}
     .est-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
     .est-main{font-size:12.5px;font-weight:700;color:var(--tx)}
-    .est.over .est-main{color:var(--gold)}
     .est-badge{font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;background:var(--acbg);color:var(--ac);border:1px solid #1f4f4d;white-space:nowrap}
-    .est.over .est-badge{background:#382c0e;color:var(--warn);border-color:#665218}
     .est-bar{height:6px;border-radius:999px;background:#080d14;border:1px solid var(--bd);overflow:hidden}
     .est-fill{height:100%;width:0%;background:var(--ac)}
-    .est.over .est-fill{background:var(--gold)}
     .est-det{font-size:10.5px;color:var(--tx2)}
     .est-taxa{display:flex;align-items:center;gap:5px;padding-top:4px;border-top:1px solid #1b283b;font-size:10.5px;color:var(--tx2)}
     .est-taxa label{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
@@ -745,16 +714,16 @@
       </div>
       <strong class="est-main" id="prazo-alvo" aria-live="polite" style="overflow-wrap:anywhere"></strong>
       <div class="est-det" id="chance-alvo"></div>
+      <div id="prob-dia"></div><div class="est-bar" id="est-bar" hidden><div class="est-fill" id="est-fill"></div></div>
     </div>
     <div class="est" id="est-box">
       <div class="est-top">
-        <span class="est-main" id="k-faltam">Faltam ~1.000 capturas</span>
-        <span class="est-badge" id="k-est-origem">Base 1/1.000</span>
+        <span class="est-main" id="k-faltam">Aguardando taxa</span>
+        <span class="est-badge" id="k-est-origem">Sem taxa</span>
       </div>
-      <div class="est-bar" id="est-bar"><div class="est-fill" id="est-fill"></div></div>
-      <div class="est-det" id="k-est-det">Chance acum.: 0,0% · 90% em ~2.302</div>
+      <div class="est-det" id="k-est-det"></div>
       <div class="est-taxa">
-        <label for="in-taxa">Taxa base 1/<input id="in-taxa" type="number" min="2" max="1000000" step="10" value="1000" aria-label="Taxa base Shiny"></label>
+        <label for="in-taxa">Se offline, 1/<input id="in-taxa" type="number" min="2" max="1000000" step="1" placeholder="Auto" aria-label="Taxa base Shiny"></label>
         <button id="btn-taxa" title="Salvar taxa base Shiny">Aplicar</button>
       </div>
     </div>
@@ -793,7 +762,6 @@
   const dotHdr = $('#dot-hdr');
   const pillTxt = $('#pill-txt');
   const heroBox = $('#hero-box');
-  const estBox = $('#est-box');
   const estFill = $('#est-fill');
   const inTaxa = $('#in-taxa');
   const listaEsp = $('#lista-esp');
@@ -812,27 +780,11 @@
   let unsubs = [];
   let destruido = false;
 
-  function formatarOrigemEstimativa(est) {
-    if (est.origem === 'taxa_base') return `Base 1/${fmtInt(est.taxaBase)}`;
-    const alvoFmt = fmtInt(Math.round(est.alvoEsperado));
-    if (est.origem === 'hibrido') return `Híbrido · 1/${alvoFmt}`;
-    return `Histórico · 1/${alvoFmt}`;
-  }
-
   function atualizarPilula() {
     if (document.hidden || destruido) return;
-    const est = estimarCapturasAteShiny(st);
-    const txt = est.faltamEstimadas > 0
-      ? `✦ ${fmtInt(st.capturasDesdeShiny)} · ~${fmtInt(est.faltamEstimadas)}`
-      : (est.acimaDaMedia > 0
-        ? `✦ ${fmtInt(st.capturasDesdeShiny)} (+${fmtInt(est.acimaDaMedia)})`
-        : `✦ ${fmtInt(st.capturasDesdeShiny)}`);
+    const txt = '✦ ' + fmtInt(st.capturasDesdeShiny);
     if (pillTxt.textContent !== txt) pillTxt.textContent = txt;
-    const titulo = est.faltamEstimadas > 0
-      ? `Contador Shiny: ${fmtInt(st.capturasDesdeShiny)} capturas · Faltam ~${fmtInt(est.faltamEstimadas)} até o Shiny (meta ~${fmtInt(Math.round(est.alvoEsperado))})`
-      : (est.acimaDaMedia > 0
-        ? `Contador Shiny: ${fmtInt(st.capturasDesdeShiny)} capturas · Acima da média (+${fmtInt(est.acimaDaMedia)}, meta ~${fmtInt(Math.round(est.alvoEsperado))})`
-        : `Contador Shiny: ${fmtInt(st.capturasDesdeShiny)} capturas · Na média esperada (~${fmtInt(Math.round(est.alvoEsperado))})`);
+    const titulo = fmtInt(st.capturasDesdeShiny) + ' capturas desde o último Shiny';
     if (btnAbrir.title !== titulo) btnAbrir.title = titulo;
     const clsBtn = alertaShiny ? 'shiny-hit' : '';
     if (btnAbrir.className !== clsBtn) btnAbrir.className = clsBtn;
@@ -854,10 +806,18 @@
     $('#ritmo-alvo').textContent = !e?.ritmo ? '' :
       (e.manual ? 'Manual' : e.horas < 24 ? 'Parcial' : 'Auto') + ' · ' + e.ritmo.toLocaleString('pt-BR', {maximumFractionDigits: 2}) + '/dia';
     $('#prazo-alvo').textContent = !e ? 'Escolha uma espécie abaixo ou digite o nome.' :
-      st.alvoShiny + (e.ritmo ? ' · média de ' + dias(e.mediaDias) : ' · aguardando capturas');
+      st.alvoShiny + (e.elegivel === false ? ' · sem forma Shiny' : !e.taxa ? ' · sem taxa' : !e.ritmo ? ' · aguardando capturas' : ' · média de ' + dias(e.mediaDias));
     $('#chance-alvo').textContent = !e ? 'Deixe /dia vazio para usar o histórico desta espécie.' :
-      e.ritmo ? `50% em ${dias(e.dias50)} · 90% em ${dias(e.dias90)} · taxa 1/${fmtInt(e.taxa)}. Estimativa a partir de agora, sem garantia.` :
-      `${e.qtd} capturas. O modo automático precisa de 3 capturas da espécie e 1 h de histórico. Você também pode informar a quantidade diária.`;
+      e.elegivel === false ? 'O catálogo da sessão não indica forma Shiny para esta espécie.' :
+      !e.taxa ? 'Aguardando chance da sessão. Veja a taxa abaixo.' :
+      !e.ritmo ? e.qtd + ' capturas. O automático precisa de 3 da espécie e 1 h de histórico. Ou informe capturas/dia.' :
+      '50% em ' + dias(e.dias50) + ' · 90% em ' + dias(e.dias90) +
+      '. A partir de agora, mantendo o ritmo.' + (e.manual ? '' : ' Amostra de ' + e.qtd + ' em ' + fmtDuracao(e.horas * 3600) + '.') +
+      (e.elegivel == null ? ' Forma Shiny não verificada.' : '');
+    $('#est-bar').hidden = e?.chanceDia == null;
+    estFill.style.width = ((e?.chanceDia || 0) * 100) + '%';
+    $('#prob-dia').textContent = e?.chanceDia == null ? '' : 'Chance nas próximas 24 h ≈ ' +
+      (e.chanceDia > 0 && e.chanceDia < 0.0001 ? '< 0,01' : fmtDec(e.chanceDia * 100, 2)) + '%';
   }
 
   function salvarPrevisao() {
@@ -891,31 +851,13 @@
     const durSeg = Math.max(0, Math.round((agora - (st.inicioSecaEm || agora)) / 1000));
     $('#k-duracao').textContent = 'seca ' + fmtDuracao(durSeg);
 
-    const passouMedia = est.acimaDaMedia > 0 || (est.capturasDesdeShiny > 0 && est.capturasDesdeShiny >= est.alvoEsperado);
-    const estCls = passouMedia ? 'est over' : 'est';
-    if (estBox.className !== estCls) estBox.className = estCls;
-    const txtFaltam = est.acimaDaMedia > 0
-      ? `Acima da média (+${fmtInt(est.acimaDaMedia)})`
-      : (est.faltamEstimadas > 0
-        ? `Faltam ~${fmtInt(est.faltamEstimadas)} ${est.faltamEstimadas === 1 ? 'captura' : 'capturas'}`
-        : `Na média esperada (~${fmtInt(Math.round(est.alvoEsperado))})`);
-    $('#k-faltam').textContent = txtFaltam;
-    $('#k-est-origem').textContent = formatarOrigemEstimativa(est);
-    const larguraBar = `${Math.max(0, Math.min(100, est.progressoPct))}%`;
-    if (estFill.style.width !== larguraBar) estFill.style.width = larguraBar;
-    const detPartes = [
-      `Chance acum.: ${fmtDec(est.probAcumuladaPct, 1)}%`,
-      est.faltamP90 > 0 ? `90% em ~${fmtInt(est.faltamP90)}` : '90% atingido'
-    ];
-    if (est.etaSeg != null && est.etaSeg > 0) {
-      detPartes.push(`~${fmtDuracao(est.etaSeg)}`);
-    } else if (est.etaSeg === 0 && est.capturasPorHora != null) {
-      detPartes.push(`${fmtInt(Math.round(est.capturasPorHora))} cap/h`);
-    }
-    $('#k-est-det').textContent = detPartes.join(' · ');
-    if (document.activeElement !== inTaxa && ui.activeElement !== inTaxa) {
-      inTaxa.value = String(st.taxaBaseShiny || DEFAULT_TAXA_SHINY);
-    }
+    $('#k-faltam').textContent = est.taxaBase ? 'Base ≈ 1 em ' + fmtInt(Math.round(est.taxaBase)) : 'Aguardando taxa do jogo';
+    $('#k-est-origem').textContent = est.origem === 'servidor' ? 'Servidor' : est.taxaBase ? 'Manual' : 'Sem taxa';
+    $('#k-est-det').textContent = est.taxaBase ?
+      (est.horasIsca > 0 ? 'Isca 2× por ' + fmtDuracao(est.horasIsca * 3600) + '. ' : '') +
+      'A seca anterior não aumenta a chance. Projeção para espécies com forma Shiny, sem compensações especiais.' :
+      'Sem previsão até receber a taxa ou informar uma base manual.';
+    if (ui.activeElement !== inTaxa) inTaxa.value = st.taxaBaseShiny ?? '';
 
     $('#k-shinies').textContent = fmtInt(r.totalShinies);
     $('#k-taxa').textContent = fmtDec(r.taxaShinyPct, 3) + '%';
@@ -1146,10 +1088,11 @@
   }
 
   function aplicarTaxaBase() {
+    if (!inTaxa.reportValidity()) return;
     const taxa = definirTaxaBaseShiny(st, inTaxa.value);
-    inTaxa.value = String(taxa);
+    inTaxa.value = taxa ?? '';
     salvarEstado(st);
-    ultimoStatus = `Taxa base Shiny definida para 1/${fmtInt(taxa)}.`;
+    ultimoStatus = taxa ? 'Base manual salva. A taxa do servidor tem prioridade.' : 'Base manual desativada.';
     atualizarPilula();
     pintarPainel();
   }
@@ -1205,7 +1148,7 @@
 
   window.deckShiny = {
     DEFAULT_TAXA_SHINY,
-    estado: () => ({ ...st, diasCaptura: st.diasCaptura.map(d => ({ ...d, contagens: { ...d.contagens } })), porEspecieAtual: { ...st.porEspecieAtual }, historicoShinies: st.historicoShinies.slice() }),
+    estado: () => ({ ...st, diasCaptura: st.diasCaptura.map(d => ({ ...d, especies: { ...d.especies }, contagens: { ...d.contagens } })), porEspecieAtual: { ...st.porEspecieAtual }, historicoShinies: st.historicoShinies.slice() }),
     estimarDiasShiny: () => estimarDiasShiny(st),
     resumo: () => resumirEstatisticas(st),
     estimarCapturasAteShiny: (estadoAlvo, opcoes) => {
@@ -1218,7 +1161,7 @@
       if (a && typeof a === 'object') return definirTaxaBaseShiny(a, b);
       const taxa = definirTaxaBaseShiny(st, a);
       salvarEstado(st);
-      ultimoStatus = `Taxa base Shiny definida para 1/${fmtInt(taxa)}.`;
+      ultimoStatus = taxa ? 'Base manual salva. A taxa do servidor tem prioridade.' : 'Base manual desativada.';
       atualizarPilula();
       pintarPainel();
       return taxa;

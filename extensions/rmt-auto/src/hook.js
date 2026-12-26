@@ -35,6 +35,16 @@
   const ouvintes = new Map();
   let socket = null;
   let desvioServidor = 0;
+  let shinySessao = null;
+  let formasShiny = null;
+
+  function registrarChanceShiny(m) {
+    const p = Number(m.chanceShiny);
+    formasShiny = m.shinyLooks && typeof m.shinyLooks === 'object' && Object.keys(m.shinyLooks).length
+      ? m.shinyLooks : null;
+    shinySessao = m.estado?.id != null && p > 0 && p <= 1
+      ? { conta: String(m.estado.id), chance: p, iscaAte: 0 } : null;
+  }
   let catalogo = [];
   let resumoItens = null;
   let ultimoEnvioMercado = 0;
@@ -324,6 +334,11 @@
 
   function atualizarEu(parcial) {
     if (!parcial || typeof parcial !== 'object') return;
+    if (shinySessao && parcial.id != null && String(parcial.id) !== shinySessao.conta) shinySessao = null;
+    if (shinySessao && parcial.loja) {
+      const fim = Number(parcial.loja.boosts?.shiny);
+      shinySessao.iscaAte = Number.isFinite(fim) && !Number(parcial.loja.boostsPausados?.shiny) ? fim : 0;
+    }
     let mudou = false;
     if (parcial.id != null && Number(parcial.id) !== eu.id) { eu.id = Number(parcial.id); mudou = true; }
     if (typeof parcial.nick === 'string' && parcial.nick !== eu.nick) { eu.nick = parcial.nick; mudou = true; }
@@ -412,6 +427,7 @@
     try { m = JSON.parse(ev.data); } catch { emitirTickWs(); return; }
 
     if (m.t === 'welcome') {
+      registrarChanceShiny(m);
       meusAnuncios = [];
       pvpIds = new Set();
       if (Array.isArray(m.mercado?.catalogo)) catalogo = m.mercado.catalogo;
@@ -473,6 +489,7 @@
     const pih = globalThis.__pokeidleHunt;
     if (!pih?.on) return false;
     pih.on('welcome', (m) => {
+      if (m?.chanceShiny != null) registrarChanceShiny(m);
       if (Array.isArray(m?.mercado?.catalogo) && !catalogo.length) catalogo = m.mercado.catalogo;
       if (m?.mercado) atualizarMercadoConfig(m.mercado);
       if (m?.estado) atualizarEu(m.estado);
@@ -502,7 +519,7 @@
             ws.addEventListener('message', aoReceber);
             ws.addEventListener('open', () => emit('socket', { aberto: true }));
             ws.addEventListener('close', () => {
-              if (socket === ws) socket = null;
+              if (socket === ws) { socket = null; shinySessao = null; }
               emit('socket', { aberto: false });
             });
           }
@@ -783,6 +800,11 @@
     enviar,
     conectado,
     agoraServidor: () => Date.now() - desvioServidor,
+    dadosShiny: () => shinySessao && { ...shinySessao },
+    temFormaShiny: (conta, id) => {
+      if (!formasShiny || shinySessao?.conta !== conta || !Number.isInteger(id) || id < 1 || id > 1025) return null;
+      return formasShiny[id] != null;
+    },
     eu: () => ({ ...eu }),
     activeId: () => activeId,
     pokemons: () => [...pokemonsMap.values()],

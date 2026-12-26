@@ -214,6 +214,15 @@ Registre aqui decisões arquiteturais e convenções do deck de automação para
 
 ---
 
+## ADR-014 — Chance de Shiny por sessão e projeção futura
+- **Data:** 2026-12-26
+- **Autor:** ChatGPT + Usuário
+- **Status:** Aceita. Atualiza a estimativa das ADR-011 e ADR-013.
+- Ler chanceShiny do welcome da própria conta. Considerar o dobro até loja.boosts.shiny pelo relógio do servidor, exceto quando pausado. Não persistir a taxa do servidor. No estado v2, ignorar o antigo valor padrão 1000 ao migrar. A taxa manual só vale na ausência da taxa de sessão. Sem ambas, não estimar.
+- Usar capturas bem-sucedidas da espécie por dia, sem multiplicar pela chance de captura da bola novamente. Projetar tentativas independentes futuras com probabilidade por período (isca e base), sem descontar a seca. A barra exibe probabilidade para 24 h. Não modelar compensações especiais. A consulta a shinyLooks é limitada a IDs comuns de 1 a 1025. Informar quando a forma não puder ser confirmada.
+
+---
+
 <!-- Template para novas decisões:
 
 ## ADR-00X — Título curto da decisão

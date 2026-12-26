@@ -229,8 +229,8 @@ test('integração coesa: 6 pílulas sem colisão, proteção Ultra, handoff PvP
   assert.equal(typeof shiny.estimarCapturasAteShiny, 'function');
   const est = shiny.estimarCapturasAteShiny({ capturasDesdeShiny: 250, totalCapturados: 250, totalShinies: 0, taxaBaseShiny: 1000 });
   assert.equal(est.alvoEsperado, 1000);
-  assert.equal(est.faltamEstimadas, 750);
-  assert.equal(est.progressoPct, 25);
+  assert.equal(est.faltamEstimadas, 1000);
+  assert.equal(est.faltamP50, 693);
 
   // 5. Lockstep de 10 recursos entre Demo3.cs e build-demo3.sh + MessageBox atualizado
   const recursos10 = [

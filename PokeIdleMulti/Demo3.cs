@@ -23,6 +23,7 @@ class Demo3 {
     const string Demo3PrevHash = "038E7F732F3A2255772CFA3B26B2C4E582B03D52479A4339328FA7BA56EC5513";
     const string Demo3FpsHash = "536C7A453471F8D5ABF00DE6512A400E6BAC91DEE6547605E7B0947CB43A9D6E";
     const string Demo3ShinyHash = "26561FCDD416B3FD407A5B6ED3557662A26112E24423251813100305AA7FDF9D";
+    const string Demo3DiasHash = "18608848F8D476D2B0A56EDE2AF5677053BE46B8A2F6C0CDE6605F63ECFAED3B";
 
     static readonly UTF8Encoding Utf8SemBom = new UTF8Encoding(false);
 
@@ -504,6 +505,7 @@ class Demo3 {
             string hashAtual = jsExiste ? Hash(File.ReadAllBytes(js)) : "";
             bool jsInstalado = hashAtual == hashDemo3;
             bool hashConhecido = jsInstalado ||
+                hashAtual == Demo3DiasHash ||
                 hashAtual == Demo3ShinyHash ||
                 hashAtual == Demo3FpsHash ||
                 hashAtual == Demo3PrevHash ||

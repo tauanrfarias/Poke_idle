@@ -6,25 +6,36 @@
 
 ## Status da Troca de Turno
 
-- **Última IA a atuar:** `Antigravity`
-- **Próxima IA a assumir:** `ChatGPT` ou `Antigravity` (ou Usuário para testar ao vivo no `pokeidle.io` e commitar/push)
-- **Data/Hora:** `2026-12-24 14:52`
+- **Última IA a atuar:** `ChatGPT`
+- **Próxima IA a assumir:** Antigravity ou ChatGPT para recompilação e validação ao vivo.
+- **Data/Hora:** `2026-12-26`
 - **Branch atual:** `feat/pvp-triage-v2`
-- **Último commit base:** `d7085dc [antigravity] feat(pvp): upgrade PvP triage v2 with 18 passives, type matrix, modes and tests`
-- **Mudanças não commitadas na working tree?** `[x] Sim` (Sessões #004–#009 acumuladas na working tree; **65/65 testes verdes** e `PokeIdle-Demo3.exe` compilado e instalado com `BUILD_AND_INSTALL_OK`)
+- **Último commit do deck:** `c5afa0e` publicado em `tauanrfarias/Poke_idle`.
+- **Mudanças não commitadas previstas após o commit de passagem:** nenhuma.
 
----
+## Sessão #012 — GitHub confirmado
 
-## Contexto da Última Sessão (Sessão #009)
+O usuário confirmou o origin da ADR-012. Publicação via Git do WSL na branch de trabalho, sem alterar main. O SSH do Windows recusou a chave. O workspace Ubuntu-26.04 em `/home/tauan/projetos/poke_idle` aponta para a mesma pasta do Windows. A suíte `node --test tests/*.test.js` passou 96/96. Build e validação ao vivo pendentes.
 
-1. **Conclusão do Build & Deploy Demo 3 (`scripts/build-demo3.sh` -> `PokeIdle-Demo3.exe`):**
-   - Executado `bash scripts/build-demo3.sh`, compilando `PokeIdle-Demo3.exe` (`330.240` bytes, 9 recursos embutidos atualizados), rodando `./PokeIdle-Demo3.exe /instalar`, `./PokeIdle-Demo3.exe /verificar` e `node --check /mnt/d/PokeIdleMulti/extensions/Extensao_20261116215535/comparador-hunt.js` (`BUILD_AND_INSTALL_OK`).
-2. **Auto-Listagem (Venda Automática) de Pokémon Simultânea no RMT Auto + Filtro Oficial de Nota ≥ 3,5 + Leitura da Coleção (`extensions/rmt-auto/src/{core,hook,engine,ui}.js`, `tests/rmt.test.js`):**
-   - Protocolo real validado diretamente no cliente oficial `pokeidle.io/app.js` + `shared/{nota-pokemon,refino-stats}.mjs`:
-     - **Correção crítica da Coleção:** no `pokeidle.io`, `estado.eu.automation.pokemonTravado` representa a **Coleção** (para onde os Pokémon `3,5+` vão automaticamente via auto-coleção, ver `localDoPokemon` / `conjuntoColecaoCliente` em `app.js`). Antes, `hook.js` tratava `pokemonTravado` como `favoritosIds` bloqueado por `protegerFavoritos`, o que escondia todos os `3,5+` da Coleção e deixava só os `< 3,5` do Depot! Agora `colecaoIds` é separado de `favoritosIds`/`vitrineIds` (que protegem apenas **Vitrine/Coroa/Medalha**), a Auto-Listagem olha **Coleção + Depot por padrão** (`local: 'todos'`, com seletor opcional `Origem`: `Coleção + Depot`, `Só Coleção`, `Só Depot`), e o painel mostra `Box: N · Col: M`.
-     - **Validação local exata de Nota ≥ 3,5 (`MERCADO_POKEMON_MIN = { level: 50, nota: 3.5 }`):** `core.js` porta a fórmula oficial `calcularNotaPokemon` / `notaDoPokemon` (com `basesComRefino`, `EXPO_QUALIDADE`, `BONUS_POTENCIA`, `limitesScoreEspecie` e `notaAncestrais`) e `hook.js` carrega sob demanda (`garantirEspecies()`) as bases das espécies de `/assets/creatures*.json`. Pokémon comuns com nota `< 3.5` (ou sem IV/nota) são bloqueados **antes** de enviar `market.criar` e não aparecem na prévia. Shiny, P5 e Lendário mantêm a isenção oficial do servidor (`pokemonForaDaFaixa`).
-     - Também adicionado campo opcional **`Nota mín.`** (`notaMin`, ex.: `4,0`) na regra de listagem e na aba **Listar**, além de exibição da nota nos exemplos da prévia e nos logs de anúncio.
-   - Demais travas e funcionamento simultâneo: Shiny só em `orb`, preço mínimo `>= 2`, taxa diária (`welcome.mercado.taxaDiaria`) vs `goldFloor`, bloqueio de ativo/starter/XP Share/skin/time/casas/PvP/vitrine/coroa, loop único compartilhado (`config.ativo || config.vendaAtiva`) operando Auto-Compra + Auto-Listagem simultaneamente inclusive em Modo Ultra Economia (`⚡ ULTRA`), sem consumir o cooldown de 5s de `market.listar`.
+## Contexto técnico preservado (Sessão #010 — Consolidado)
+
+1. **Precificador Modular de Mercado (`extensions/rmt-auto/src/pricer.js` — ADR-010):**
+   - Motor autossuficiente somente-leitura (`market.listar` em `gold` + `orb` via `buscarMercado`, nunca `market.comprar`/`market.criar`) + colheita passiva em `hook.on('market')` em cache indexado por espécie com TTL (`180s`) e limites estritos (`CACHE_MAX_ANUNCIOS = 1500`, `CACHE_MAX_CONSULTAS = 128`).
+   - Deduplicação *in-flight* de consultas concorrentes, tolerância a falhas parciais e respeito total ao cooldown compartilhado de `5.000ms` com `engine.js`.
+   - Similaridade multi-atributo na mesma espécie com isolamento de variantes (`shiny`, `mega`, `lendario`, `outland`): **`qualidade`** (`0.28`), **`potencia`** (`0.26` com curva oficial `BONUS_POTENCIA`), **`ivs`** (`0.26`, por stat + total) e **`xp`/nível** (`0.20`, via `xpEfetivo`).
+   - **3 faixas cumulativas × 2 moedas (6 médias)**: `faixa85` (`≥85%`), `faixa50` (`≥50%`) e `faixa20` (`≥20%`) independentes em **Gemas (`orb`)** e **Ouro (`gold`)**, com filtro IQR/mediana contra outliers (inclusive `IQR === 0`), média ponderada, média simples, mediana, min/máx e nível de confiança.
+2. **Menu Lateral Esquerdo + Pílula Flutuante Esquerda `Precificador` (`extensions/rmt-auto/src/ui.js` — ADR-010):**
+   - Painel `RMT · Auto` em 2 colunas (`.rmt-shell`, fallback 1 coluna em `@media (max-width:480px)`) com **menu lateral esquerdo vertical** (`#menu-lateral-rmt`: `Comprar`, `Listar`, e ação executável **`Precificador`** `#tab-precificar`), **pílula flutuante executável na borda esquerda** (`#abrir-precificador` em `left:8px; bottom:52%`, Dark Tático) e export `ns.abrirPrecificador(alvo, opcoes)`.
+   - Clicar em **`Precificador`** abre diretamente a visão do Precificador, oculta ambas as pílulas enquanto o painel está aberto, auto-carrega o Pokémon ativo (`hook.activeId()`) ou 1º da Box se `#p-nome` estiver vazio e executa `executarPrecificacao(false)` imediatamente, mantendo 100% de aderência à ADR-005 e oferecendo handoff de **1 clique para `Listar`** (respeitando Shiny apenas em `orb`).
+3. **Estimativa de Capturas até o Shiny (`PokeIdleMulti/shiny.js` — ADR-011):**
+   - Exportados `estimarCapturasAteShiny` e `definirTaxaBaseShiny` (`taxa_base` `1/1000` configurável persistida por conta, modo `hibrido` Bayesiano para 1–2 shinies e `historico` para ≥3 shinies).
+   - Exibe `faltamEstimadas`, `acimaDaMedia`, `progressoPct`, `probAcumuladaPct`, `faltamP50`/`faltamP90`, `capturasPorHora` e `etaSeg`, com barra de progresso estática (ADR-005, zero timers ociosos) e proteção `:host` no Modo Ultra Economia.
+4. **Varredura Completa de Áreas/Páginas do RMT no PvP + Handoff 1-Clique `Precificar` (`PokeIdleMulti/pvp.js` — ADR-011):**
+   - Exportada `varrerMercadoRmt(buscarMercado, opcoes)` com paginação completa até `total` do servidor (escopo `completo` ou `rapido`), cobertura multi-área opcional (`soP5`, `soMega`, `soLendario`, `soShiny` em gemas `orb`, `fortes`), deduplicação `moeda:id`, emissão incremental por página (`onPagina`), botão **`Parar`** (`deveCancelar`) e alimentação passiva do cache de `pricer.js`.
+   - Adicionado botão de 1 clique **`Precificar`** em cada card de upgrade no PvP, chamando `globalThis.__pokeidleRmtAuto.abrirPrecificador(u.alvoPrecificador, { executar: true })` e recolhendo o painel PvP automaticamente.
+5. **Empacotamento Demo 3 & Suíte Completa (`manifest.json`, `PokeIdleMulti/Demo3.cs`, `scripts/build-demo3.sh`, `tests/*.test.js`):**
+   - Ordem travada em lockstep `core.js -> hook.js -> engine.js -> pricer.js -> ui.js` (**10 recursos embutidos** no `PokeIdle-Demo3.exe`).
+   - Cobertura ampliada para **96/96 testes passando** (`pvp 20 + deck 6 + rmt 33 + fps 5 + shiny 8 + pricer 24`).
 
 ---
 
@@ -32,29 +43,51 @@
 
 | Arquivo | Tipo de mudança | Observação |
 | :--- | :--- | :--- |
-| `extensions/rmt-auto/src/{core,hook,engine,ui}.js` | `modificado` | Auto-Listagem simultânea (`market.criar`/`market.meus`), **Coleção sempre incluída** (`colecaoIds` separado de `Vitrine/Coroa` + seletor `Origem`), fórmula oficial de **Nota ≥ 3,5** (`calcularNotaPokemon`/`notaDoPokemon` + bases lazy) e filtro `Nota mín.` |
-| `tests/rmt.test.js` | `modificado` | +9 testes cobrindo Auto-Listagem, nota oficial `>= 3,5`, Coleção (`pokemonTravado`) elegível vs Vitrine protegida, filtro `local` e execução simultânea sob Modo Ultra Economia (RMT **33/33** -> suíte total **65/65**) |
-| `PokeIdle-Demo3.exe` | `recompilado` | `330.240` bytes (9 recursos embutidos atualizados, instalado e verificado em `D:\PokeIdleMulti`) |
-| `workflow/{DECISIONS,BOARD,HANDOFF,SESSION_LOG}.md` | `modificado` | Atualizada ADR-009 e Sessão #009 |
+| `extensions/rmt-auto/src/pricer.js` | `criado` | Motor de precificação modular: busca read-only `gold`+`orb`, cache passivo TTL/LRU, dedup in-flight, similaridade 4 atributos, 3×2 faixas com filtro IQR |
+| `extensions/rmt-auto/src/ui.js` | `modificado` | Menu lateral esquerdo `#menu-lateral-rmt` + pílula esquerda `#abrir-precificador` + export `ns.abrirPrecificador` (ADR-005, Box lazy, 6 médias, comparáveis e handoff 1-clique para `Listar`) |
+| `extensions/rmt-auto/manifest.json` | `modificado` | Registrado `src/pricer.js` entre `src/engine.js` e `src/ui.js` |
+| `PokeIdleMulti/shiny.js` | `modificado` | `estimarCapturasAteShiny` + `definirTaxaBaseShiny` (`taxa_base` `1/1000`, `hibrido`/`historico`, P50/P90, prob. acumulada, ETA, barra estática ADR-005 e proteção `:host`) |
+| `PokeIdleMulti/pvp.js` | `modificado` | `varrerMercadoRmt` (paginação completa até `total`, multi-área `P5`/`Mega`/`Lendário`/`Shiny`/`fortes`, dedup `moeda:id`, streaming por página, botão `Parar`) + botão 1-clique `Precificar` em cada card |
+| `PokeIdleMulti/Demo3.cs` | `modificado` | Adicionado recurso embutido `rmt-pricer.js` -> `rmt/pricer.js` no `manifest.json` da extensão injetada (10 recursos, UTF-8 BOM preservado) |
+| `scripts/build-demo3.sh` | `modificado` | Adicionado `'/resource:extensions\rmt-auto\src\pricer.js,rmt-pricer.js'` (10 recursos embutidos) |
+| `tests/pricer.test.js` | `criado` | **24** testes: matemática, variantes, 3×2 faixas, IQR, cache/TTL, in-flight dedup, benchmark 5.000 anúncios, E2E VM, lockstep e sidebar/pílula `Precificador` |
+| `tests/pvp.test.js` | `modificado` | Expandido para **20** testes cobrindo `varrerMercadoRmt`, paginação, multi-área, deduplicação, cancelamento e handoff 1-clique `Precificar` |
+| `tests/shiny.test.js` | `modificado` | Expandido para **8** testes cobrindo `estimarCapturasAteShiny`, `definirTaxaBaseShiny`, modos `taxa_base`/`hibrido`/`historico`, P50/P90 e ETA |
+| `tests/deck.test.js` | `modificado` | Expandido para **6** testes validando ADR-005 e leveza na integração `ui.js` / `pvp.js` / `shiny.js` |
+| `workflow/{DECISIONS,BOARD,HANDOFF,SESSION_LOG}.md` | `modificado` | Adicionada ADR-011 (e ADR-010 consolidada), atualizado BOARD (96/96), HANDOFF e Sessão #010 |
 
 ---
 
-## Validações Executadas
+## Validações da sessão #011
 
-- **Sintaxe JS (`node --check`):** `ao2.js`, `historico.js`, `pvp.js`, `fps.js`, `shiny.js`, `extensions/rmt-auto/src/{core,hook,engine,ui}.js` — **OK (9/9)**.
-- **Suíte Node (`node --test tests/pvp.test.js tests/deck.test.js tests/rmt.test.js tests/fps.test.js tests/shiny.test.js`):** **PASSOU 65/65** (`0` falhas, `~759ms`).
-- **Build + Deploy Windows (`bash scripts/build-demo3.sh`):** **PASSOU (`BUILD_AND_INSTALL_OK`)** — `PokeIdle-Demo3.exe` (`330.240` bytes), `/instalar`, `/verificar` e `node --check` no `comparador-hunt.js` implantado todos com exit code `0`.
+Windows — `node --test tests/*.test.js` passou 96/96 e `node --check` passou nos 10 JS. Git Bash bloqueado pelo sandbox. No WSL, `bash -n` passou nos dois scripts. Sem build ou teste ao vivo.
+
+## Validações anteriores da sessão #010
+
+- **Sintaxe JS (`node --check`):** `PokeIdleMulti/{ao2,historico,pvp,fps,shiny}.js` + `extensions/rmt-auto/src/{core,hook,engine,pricer,ui}.js` — **OK (10/10)**.
+- **Sintaxe Shell (`bash -n`):** `scripts/build-demo3.sh` e `scripts/sync-rmt-extension.sh` — **OK (2/2)**.
+- **Suíte Node (`node --test tests/pvp.test.js tests/deck.test.js tests/rmt.test.js tests/fps.test.js tests/shiny.test.js tests/pricer.test.js`):** **PASSOU 96/96** (`0` falhas — `pvp 20 + deck 6 + rmt 33 + fps 5 + shiny 8 + pricer 24`).
+- **Build Windows (`csc.exe` / `PokeIdle-Demo3.exe`):** `/mnt/c/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe` **ausente** neste ambiente Linux (sem `/mnt/c` montado). Estrutura de `PokeIdleMulti/Demo3.cs` validada estaticamente (UTF-8 BOM `true`, chaves balanceadas, `rmt-pricer.js` / `pricer.js` presentes, **10** flags `/resource:` em `scripts/build-demo3.sh`).
 
 ---
 
 ## Próximo Passo Exato para a Próxima IA (`ChatGPT` / `Antigravity`) ou Usuário
 
-1. **Testar ao vivo no `pokeidle.io`:** reiniciar o Deck pelo atalho `PokeIdle Demo 3.lnk` e validar na aba **Listar** do `RMT` que `Col: M` aparece preenchido, Pokémon `3,5+` da **Coleção** aparecem na prévia e são listados automaticamente, e Pokémon `< 3,5` do Depot não são mais tentados — simultaneamente à Auto-Compra (inclusive com `⚡ ULTRA`).
-2. **Revisar e commitar** na branch `feat/pvp-triage-v2` e fazer push para o GitHub (`tauanrfarias/pokeidle-deck`).
+1. **Comando único — Recompilar e Implantar `PokeIdle-Demo3.exe` no WSL/Windows** (restaura a base `.pre-ao2.bak` caso já exista build anterior com `shiny.js`/`pvp.js` antigos e então compila + instala + verifica os **10 recursos**):
+   ```bash
+   ( [ ! -f ./PokeIdle-Demo3.exe ] || ./PokeIdle-Demo3.exe /restaurar ) && bash scripts/build-demo3.sh
+   ```
+2. **Validação ao vivo no `pokeidle.io`:** reiniciar o Deck via `PokeIdle Demo 3.lnk` e conferir:
+   - **6 pílulas:** `PvP` (`12%`), `AO2` (`32%`), `RMT` (`52%`), `FPS` (`72%`), `✦ Shiny` (`86%`) na borda direita + `Precificador` (`52%`) na borda esquerda;
+   - **Precificador:** clicar em `Precificador` (pílula esquerda ou menu lateral `#menu-lateral-rmt`), verificar pré-carregamento + execução automática das 6 médias (`3 Gemas + 3 Ouro`) e handoff 1-clique `Listar`;
+   - **Shiny:** abrir `✦ Shiny` e confirmar barra de progresso estática, estimativa restante, P50/P90, probabilidade acumulada e taxa base editável;
+   - **PvP -> Upgrades RMT -> Precificador:** rodar varredura completa multi-página/multi-área, testar botão `Parar` e clicar em `Precificar` em um card de upgrade (deve recolher o PvP e abrir/executar o Precificador preenchido);
+   - **RMT Auto:** validar Auto-Compra + Auto-Listagem simultâneas sob `⚡ ULTRA`.
 
 ---
 
 ## Atenções / Riscos / Bloqueios
 
-- **Segurança em produção:** tanto **Comprar** quanto **Listar** iniciam **Pausados** por padrão e todas as proteções (`protegerTime`, `protegerPvp`, `protegerFavoritos` [Vitrine/Coroa], `protegerShiny`, `protegerLendario`) iniciam **Ligadas**.
-- **Fallback preservado:** `PokeIdle-Demo2.exe`, `PokeIdle Demo 2.lnk`, `PokeIdle-RMT.exe` e `PokeIdle RMT Auto.lnk` não foram alterados. Para reverter a qualquer momento, basta abrir `PokeIdle Demo 3.lnk` e clicar em **NÃO**.
+- **Recompilação Windows pendente:** `PokeIdle-Demo3.exe` no disco ainda corresponde à build anterior de 9 recursos (Sessão #009) porque o ambiente Linux desta sessão não possui `/mnt/c/.../csc.exe`. Como `shiny.js` e `pvp.js` mudaram, use o comando único acima com `/restaurar` + `bash scripts/build-demo3.sh` no WSL/Windows.
+- **Segurança em produção:** tanto o Precificador quanto `varrerMercadoRmt` no PvP são **100% somente-leitura** (nunca chamam `market.comprar` nem `market.criar`); o botão `Listar` apenas pré-preenche a aba `Listar` para revisão do usuário. **Comprar** e **Listar** seguem iniciando **Pausados** por padrão.
+- **Fallback preservado:** `PokeIdle-Demo2.exe`, `PokeIdle Demo 2.lnk`, `PokeIdle-RMT.exe` e `PokeIdle RMT Auto.lnk` permanecem intactos.

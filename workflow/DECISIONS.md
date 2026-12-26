@@ -13,12 +13,12 @@ Registre aqui decisões arquiteturais e convenções do deck de automação para
 
 ---
 
-## ADR-002 — Repositório Unificado no GitHub (`tauanrfarias/pokeidle-deck`)
+## ADR-002 — Repositório Unificado no GitHub (`tauanrfarias/Poke_idle`)
 - **Data:** 2026-12-23
 - **Autor:** Antigravity + Usuário
 - **Status:** Aceita
 - **Contexto:** A pasta compartilhada continha um `.git` na raiz (sem commits) e um `.git` aninhado dentro de `PokeIdleMulti/` clonado de `https://github.com/artbruno35/PokeIdleMulti.git` (apenas 1 commit com `README.md`, sem commits locais), enquanto os arquivos novos do ChatGPT (`Demo.cs`, `ao2.js`, `historico.js`, `pvp.js`) estavam untracked ali dentro.
-- **Decisão:** Remover o `.git` aninhado de `PokeIdleMulti/` e versionar toda a pasta em um único repositório privado (`git@github.com:tauanrfarias/pokeidle-deck.git`, branch padrão `main`), preservando todos os arquivos locais do ChatGPT e mantendo a referência de origem (`https://github.com/artbruno35/PokeIdleMulti.git`, tag `v2026.11.20`).
+- **Decisão:** Remover o `.git` aninhado de `PokeIdleMulti/` e versionar toda a pasta em um único repositório privado (`git@github.com:tauanrfarias/Poke_idle.git`, branch padrão `main`), preservando todos os arquivos locais do ChatGPT e mantendo a referência de origem (`https://github.com/artbruno35/PokeIdleMulti.git`, tag `v2026.11.20`).
 - **Consequências / Trade-offs:** Evita submódulos quebrados e permite histórico unificado de código + workflow entre ChatGPT e Antigravity.
 
 ---
@@ -148,6 +148,60 @@ Registre aqui decisões arquiteturais e convenções do deck de automação para
      - `engine.js`: loop único compartilhado (`config.ativo || config.vendaAtiva`) com timers nativos, heartbeat WS `'tick'` e fallback Blob Worker (Modo Ultra Economia), pausa automática em `gates` (`captcha`/`2fa`/`kyc`), deduplicação por `pokemonId`, reconciliação entre `aba: 'criado'` e `marketCriado`, backoff de 60s em `marketLimitePokemon` (liberado em `marketVendido`/`marketCancelado`/`meus`) e bloqueio de retentativa em erros permanentes (`notaMinima`).
      - `ui.js`: abas `Comprar` | `Listar` (ADR-005 Dark Tático Compacto), toggles independentes `Comprar` e `Listar` rodando juntos, indicador compacto na pílula (`RMT · C`, `RMT · V`, `RMT · C+V`), atalho de **Nível exato** + chips rápidos (`Nv 100`, `Nv 150`, `≥ 50`, `Qualquer`), estimativa de taxa diária e **prévia ao vivo** da quantidade de Pokémon da box que casam com o filtro antes de salvar.
 - **Consequências / Trade-offs:** Auto-Compra e Auto-Listagem operam em paralelo com segurança (desligadas por padrão e com travas rígidas contra venda acidental de peças importantes) sem degradar leveza multi-conta nem a ponte PvP read-only.
+
+---
+
+## ADR-010 — Precificador Modular de Mercado (`pricer.js` + Aba `Precificar` no RMT Auto)
+- **Data:** 2026-12-25
+- **Autor:** Antigravity + Usuário
+- **Status:** Aceita
+- **Contexto:** O usuário precisava estimar o preço justo de qualquer Pokémon (da própria box ou digitado manualmente) usando dados reais do Mercado da Comunidade (`pokeidle.io`), comparando Pokémon da mesma espécie por múltiplos atributos (`qualidade`, `potencia`, `ivs`, `xp`/nível) e exibindo médias segmentadas por grau de similaridade tanto em **Gemas (`orb`)** quanto em **Ouro (`gold`)**, sem adicionar novas pílulas flutuantes nem degradar o desempenho multi-conta (ADR-005).
+- **Decisão:**
+  1. **Coleta de dados ao vivo & cache passivo (`extensions/rmt-auto/src/pricer.js`):**
+     - Módulo autossuficiente (`globalThis.__pokeidleRmtAuto.pricer` / CommonJS para testes) que reutiliza exclusivamente a ponte read-only `buscarMercado` (`market.listar` em `gold` + `orb`, nunca `market.comprar`/`market.criar`), respeitando o cooldown compartilhado de `5.000ms` com `engine.js`.
+     - Captura passivamente anúncios recebidos em `hook.on('market')` em um cache indexado por espécie com limite estrito (`CACHE_MAX_ANUNCIOS = 1500`, `CACHE_MAX_CONSULTAS = 128`, TTL `180.000ms` com eviction LRU/TTL), mantendo deduplicação de consultas *in-flight* (chamadas concorrentes coalescem em 1 consulta WS por moeda) e degradação graciosa (se uma moeda falhar/expirar ou o socket estiver desconectado, precifica com os dados disponíveis/cache quente e registra os erros sem abortar).
+  2. **Fórmula de similaridade multi-atributo (mesma espécie + isolamento de variante):**
+     - Normaliza espécie (`speciesId` / nome sem acento/zeros à esquerda) e isola variantes (`shiny`, `mega`, `lendario`, `outland`) por padrão (`respeitarVariante: true`), filtrando itens, anúncios encerrados, preços inválidos (`<= 0`) e anúncios do próprio jogador (`meuId`).
+     - Combina 4 dimensões ponderadas (`PESOS_PADRAO`): **`qualidade`** (`0.28`, faixa `0.8–1.8`), **`potencia`** (`0.26`, P1..P5 usando a curva oficial `BONUS_POTENCIA = [0, 0.05, 0.1, 0.25, 1]`), **`ivs`** (`0.26`, distribuição por stat `hp/atk/def/spAtk/spDef/speed` + soma total `6..192`) e **`xp`/nível** (`0.20`, via `xpEfetivo` diferenciando XP intra-nível e entre níveis), com penalidade controlada para atributos ausentes (`FATOR_FALTANTE_PADRAO = 0.95`).
+  3. **3 faixas cumulativas × 2 moedas (6 médias de mercado + proteção contra outliers):**
+     - Calcula 3 faixas cumulativas independentes para **Gemas (`orb`)** e **Ouro (`gold`)**: **`faixa85`** (`≥ 85%`, Idêntico / ≥85%), **`faixa50`** (`≥ 50%`, Até 50% parecido) e **`faixa20`** (`≥ 20%`, Até 20% parecido), excluindo anúncios `< 20%`.
+     - Proteção contra preços trolls via filtro IQR/mediana (incluindo caso `IQR === 0`, rejeitando extremos absurdos sem descartar preços legítimos idênticos, e nunca esvaziando a amostra), retornando média ponderada por similaridade, média simples, mediana, min/máx, contagem de comparáveis e nível de confiança.
+  4. **Integração coesa na UI (`extensions/rmt-auto/src/ui.js`, ADR-005):**
+     - Integrado ao painel `RMT · Auto` em layout de 2 colunas (`.rmt-shell` com fallback 1 coluna em `@media (max-width:480px)`) com **menu lateral esquerdo vertical** (`#menu-lateral-rmt`: `Comprar`, `Listar`, e ação executável **`Precificador`** `#tab-precificar`), além de **pílula flutuante executável dedicada na borda esquerda** (`#abrir-precificador` em `left:8px; bottom:52%; z-index:2147483500`, idêntica às demais pílulas Dark Tático) e helper exportado `ns.abrirPrecificador`.
+     - Clicar em **`Precificador`** (na pílula esquerda ou no menu lateral) abre diretamente a visão do Precificador, oculta ambas as pílulas enquanto o painel está aberto, pré-carrega automaticamente o Pokémon ativo (`hook.activeId()`) ou primeiro da Box se `#p-nome` estiver vazio e **executa `executarPrecificacao(false)` automaticamente** (reexecutando ao clicar novamente).
+     - Mantém 100% de conformidade com ADR-005 (`contain:layout style paint`, `DocumentFragment`, `rAF`, zero timers ociosos com painel fechado, zero `backdrop-filter`), exibindo os 6 cards (`3 Gemas + 3 Ouro`), lista de comparáveis e handoff de **1 clique para `Listar`** (aplicando a trava de Shiny apenas em `orb`).
+  5. **Empacotamento & Validação (`manifest.json`, `PokeIdleMulti/Demo3.cs`, `scripts/build-demo3.sh`, `tests/pricer.test.js`):**
+     - Ordem de carga travada em lockstep: `core.js` -> `hook.js` -> `engine.js` -> `pricer.js` -> `ui.js`, elevando o `PokeIdle-Demo3.exe` para **10 recursos embutidos** (`ao2`, `historico`, `pvp`, `fps`, `shiny`, `rmt-{core,hook,engine,pricer,ui}`).
+     - Cobertura completa em `tests/pricer.test.js` (**24 testes**: matemática, normalização, variantes, faixas, IQR, cache/TTL, in-flight dedup, benchmark 5.000 anúncios < 80ms, E2E VM, lockstep de empacotamento e fluxo executável da sidebar esquerda + pílula `#abrir-precificador`).
+- **Consequências / Trade-offs:** O usuário ganha precificação instantânea baseada em mercado real diretamente dentro do `RMT · Auto` sem custo ocioso em múltiplas contas. Por elevar para 10 recursos embutidos em `Demo3.cs` / `build-demo3.sh`, é obrigatório recompilar `PokeIdle-Demo3.exe` no Windows/WSL (`bash scripts/build-demo3.sh`) para que a aba `Precificar` entre em produção no Deck.
+
+---
+
+## ADR-011 — Estimativa de Capturas até o Shiny (`shiny.js`) e Varredura Completa de Áreas/Páginas do RMT no PvP (`pvp.js`)
+- **Data:** 2026-12-25
+- **Autor:** Antigravity + Usuário
+- **Status:** Aceita
+- **Contexto:** Após a entrega do Contador Shiny (ADR-008), do Painel de Upgrades RMT no PvP (ADR-007) e do Precificador Modular (ADR-010), surgiram duas lacunas operacionais: (1) o contador de capturas até o Shiny exibia apenas a seca atual sem estimar quantas capturas ainda faltavam (nem progresso/probabilidade/ETA); e (2) a busca de `Upgrades RMT` em `PokeIdleMulti/pvp.js` consultava apenas a 1ª página padrão de `market.listar`, deixando de fora páginas seguintes e fatias específicas do mercado (`P5`, `Mega`, `Lendários`, `Shinies`, `Mais fortes`), além de não oferecer integração direta de 1 clique com o Precificador.
+- **Decisão:**
+  1. **Estimativa de Capturas até o Shiny (`PokeIdleMulti/shiny.js`, `tests/shiny.test.js`):**
+     - Exportar `estimarCapturasAteShiny(estado, opcoes)` e `definirTaxaBaseShiny(estado, novaTaxa)` (em `window.deckShiny` e no módulo CommonJS de testes), usando `taxa_base` configurável (padrão `1/1000`, persistida por conta em `localStorage`).
+     - Seleção automática de origem (`modo: 'auto'`): `taxa_base` quando não há Shinies registrados, modo **`hibrido`** Bayesiano (`pesoHist = totalShinies / (totalShinies + 2)`) para **1–2 Shinies**, e modo **`historico`** para **≥ 3 Shinies**.
+     - Calcular e exibir `faltamEstimadas`, `acimaDaMedia`, `progressoPct`, `probAcumuladaPct` (`1 - (1 - p)^n`), `faltamP50`, `faltamP90`, `capturasPorHora` e `etaSeg` (a partir de `≥ 3` capturas e `≥ 30s` na seca atual).
+     - UI estática aderente à ADR-005 (barra de progresso linear sem animações contínuas nem timers ociosos; proteção `:host` em `document.documentElement` acima de `#ultra` no Modo Ultra Economia).
+  2. **Varredura Completa de Áreas/Páginas do RMT + Handoff 1-Clique para o Precificador (`PokeIdleMulti/pvp.js`, `tests/pvp.test.js`, `tests/deck.test.js`):**
+     - Implementar e exportar `varrerMercadoRmt(buscarMercado, opcoes)` suportando escopo `completo` (paginação completa até `total` do servidor) ou `rapido`, além de cobertura multi-área opcional (`soP5` / `Potência 5`, `soMega` / `Mega`, `soLendario` / `Lendários`, `soShiny` / `Shinies` em gemas `orb`, e ordenação `fortes` / `Mais fortes`).
+     - Deduplicar anúncios entre páginas e áreas via chave canônica `moeda:id` (com fallback composto seguro), emitir resultados incrementais por página (`onPagina`) sem travar a UI, respeitar o cooldown compartilhado de `5.000ms` e disponibilizar botão **`Parar`** (`deveCancelar`) para cancelamento limpo em andamento.
+     - Como todas as páginas são obtidas via `buscarMercado` (`market.listar` somente-leitura), cada resposta alimenta passivamente o cache de `extensions/rmt-auto/src/pricer.js` via `hook.on('market')` sem consultas extras.
+     - Adicionar botão de 1 clique **`Precificar`** em cada card de upgrade em `pvp.js`, invocando `globalThis.__pokeidleRmtAuto.abrirPrecificador(u.alvoPrecificador, { executar: true })` com recolhimento automático do painel PvP (e aviso amigável caso a UI do RMT Auto não esteja carregada).
+- **Consequências / Trade-offs:** O jogador acompanha o progresso estimado da seca Shiny com rigor estatístico sem custo de CPU/RAM e analisa o mercado RMT inteiro (todas as páginas e áreas estratégicas) diretamente do PvP, precificando candidatos em 1 clique. Ao atualizar `PokeIdleMulti/shiny.js` e `PokeIdleMulti/pvp.js` em uma instalação prévia do Demo 3 (Sessão #009), recomenda-se rodar `./PokeIdle-Demo3.exe /restaurar` antes de `bash scripts/build-demo3.sh` para restaurar a base verificada `.pre-ao2.bak` e reinstalar todos os 10 recursos limpos.
+
+---
+
+## ADR-012 — Destino oficial no GitHub
+- **Data:** 2026-12-26
+- **Autor:** Usuário + ChatGPT
+- **Status:** Aceita
+- **Decisão:** O usuário confirmou `git@github.com:tauanrfarias/Poke_idle.git` como origin para ambas as IAs. Nome corrigido na ADR-002. Manter o histórico das sessões anteriores.
 
 ---
 

@@ -1,55 +1,24 @@
-# Passagem de Bastão Atual (HANDOFF)
+# Passagem de bastão — Sessão #014
 
-> **Instrução:** Este arquivo representa **sempre o estado atual**. Ao encerrar uma sessão, sobrescreva o conteúdo abaixo com o estado mais recente para a próxima IA assumir sem perder contexto.
+## Status da troca de turno
 
----
+- **Última IA a atuar:** ChatGPT em 2026-12-26
+- **Próxima IA:** Antigravity ou ChatGPT em turnos alternados.
+- **Branch atual:** feat/pvp-triage-v2 em tauanrfarias/Poke_idle (WSL Ubuntu-26.04).
+- **Último commit base:** 06ad3b0. Alterações desta sessão incluídas no commit de passagem.
+- **Mudanças não commitadas previstas:** nenhuma.
 
-## Status da Troca de Turno
+## Contexto e arquivos
 
-- **Última IA a atuar:** `Antigravity`
-- **Próxima IA a assumir:** `Antigravity` (após criação do repo no GitHub e push inicial)
-- **Data/Hora:** `2026-12-23`
-- **Branch atual:** `main`
-- **Último commit:** `(commit inicial unificado pronto para push)`
-- **Mudanças não commitadas na working tree?** `[x] Não`
+- PokeIdleMulti/shiny.js, extensions/rmt-auto/src/hook.js e testes shiny, rmt e deck. A taxa presumida saiu. O contador usa chanceShiny, isca ativa pelo tempo restante, ritmo da espécie e probabilidades futuras. Ver ADR-014.
+- PokeIdleMulti/Demo3.cs reconhece a instalação da #013 e PokeIdle-Demo3.exe foi recompilado e instalado. Atualizados os quatro controles do workflow.
 
----
+## Validação
 
-## Contexto da Última Sessão
+Passaram node --test tests/*.test.js (100/100), node --check nos 10 JS, bash -n em scripts/build-demo3.sh e scripts/sync-rmt-extension.sh, bash scripts/build-demo3.sh (BUILD_AND_INSTALL_OK), cmp do hook.js e grep do contador instalado, git diff --check.
 
-- Pasta compartilhada conectada (`/home/tauan/projetos/poke_idle` -> `/mnt/c/Users/tauan/OneDrive/Documentos/ChatGPT/Pokeidle`).
-- Removido o `.git` aninhado de `PokeIdleMulti/` (que tinha apenas 1 commit do upstream `artbruno35/PokeIdleMulti` e nenhum commit local/stash) para unificar tudo em um único repositório Git sem submódulo quebrado.
-- Adicionado `.gitignore` e configurado `origin` via SSH (`git@github.com:tauanrfarias/pokeidle-deck.git`), com autenticação SSH já validada como `tauanrfarias`.
-- Commit inicial criado preservando 100% dos arquivos locais feitos pelo ChatGPT (`PokeIdleMulti/Demo.cs`, `ao2.js`, `historico.js`, `pvp.js`, `README.md` e `PokeIdle-Demo2.exe`) + workflow multi-IA.
+## Próximos passos e riscos
 
----
-
-## Arquivos Tocados Recentemente
-
-| Arquivo | Tipo de mudança | Observação |
-| :--- | :--- | :--- |
-| `.gitignore` | `criado` | Ignora artefatos temporários, backups (`.bak`, `.tmp`) e build |
-| `AGENTS.md` | `criado` | Protocolo de sessões alternadas |
-| `workflow/*` | `criado / atualizado` | Controle de handoff, board, ADRs e log |
-| `PokeIdleMulti/*`, `PokeIdle-Demo2.exe` | `incorporado` | Base inicial com alterações locais do ChatGPT preservadas |
-
----
-
-## Validações Executadas
-
-- `ssh -o BatchMode=yes -T git@github.com`: autenticado com sucesso como `tauanrfarias`.
-- Verificação de segredos em `PokeIdleMulti/`: nenhum token/senha encontrado.
-- `git status`: working tree limpa após commit inicial.
-
----
-
-## Próximo Passo Exato para a Próxima IA (`Antigravity`)
-
-1. Assim que o repositório vazio privado `tauanrfarias/pokeidle-deck` for criado no GitHub, rodar `git push -u origin main`.
-2. Iniciar a Fase 1 do `workflow/BOARD.md`: auditar `PokeIdleMulti/Demo.cs`, `ao2.js`, `historico.js` e `pvp.js` e propor a melhoria estrutural do deck.
-
----
-
-## Atenções / Riscos / Bloqueios
-
-- **Bloqueio atual:** `gh` CLI não está instalado e não há token HTTP salvo; SSH já funciona para `git push`, mas não cria repositório novo automaticamente no GitHub. Basta criar o repositório vazio privado `pokeidle-deck` em `https://github.com/new` (sem README/gitignore) para concluirmos o push imediatamente.
+1. Reabrir a Demo 3. Validar em uma conta conectada se a origem indica Servidor e se a taxa corresponde à Pokédex. Testar com e sem isca, conferir a espécie e o ritmo de captura. Sessão autenticada ainda não testada. O modelo supõe ritmo estável e não inclui compensações especiais.
+2. O padrão antigo 1000 não pode ser diferenciado de uma configuração manual idêntica na versão anterior. Pode ser informado novamente. Outras taxas manuais foram mantidas como alternativa.
+3. Permanecem as validações da fase 3 do BOARD, incluindo o precificador da #013 na ficha, PvP, FPS e Ultra.

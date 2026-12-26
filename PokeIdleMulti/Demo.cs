@@ -7,8 +7,9 @@ using System.Security.Cryptography;
 using System.Windows.Forms;
 
 class Demo {
-    const string titulo="PokeIdle Deck | PvP Demo 2";
+    const string titulo="PokeIdle Deck | PvP Triagem v2";
     const string anterior="98B2D22D4052B56B34B8DA812218FCEA2F1B03A76A684DFA3D82C3755443A267";
+    const string demo2Hash="66BFB93DF4262265C3EADEAC4F037976378EC67E3E7294AB940893C290972048";
     const string baseHash="00C865BD363AB6144450912347B11E2E7D2F46D59558F36180DDDF8400D032A6";
     static string Hash(byte[] b) {
         using(var sha=SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(b)).Replace("-","");
@@ -32,19 +33,20 @@ class Demo {
             if(Hash(original)!=baseHash)throw new Exception("Base do AO2 incompatível.");
             byte[] demo=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(original)+"\r\n;"+Ler("historico.js")+"\r\n;"+Ler("pvp.js"));
             byte[] atual=File.ReadAllBytes(js);
-            bool instalada=Hash(atual)==Hash(demo);
-            if(!instalada && Hash(atual)!=anterior)throw new Exception("A extensão mudou. Os arquivos foram preservados.");
+            string hashAtual=Hash(atual);
+            bool instalada=hashAtual==Hash(demo);
+            if(!instalada && hashAtual!=anterior && hashAtual!=demo2Hash)throw new Exception("A extensão mudou. Os arquivos foram preservados.");
             if(args.Length==1 && args[0]=="/verificar")return instalada?0:2;
             bool instalar=args.Length==1 && args[0]=="/instalar";
             bool restaurar=args.Length==1 && args[0]=="/restaurar";
             if(!instalar && !restaurar){
-                var escolha=MessageBox.Show("SIM   •   Abrir o Deck com a demo\nNÃO   •   Restaurar o painel anterior\nCANCELAR   •   Sair\n\nNo editor PvP, clique em PvP · Analisar. O histórico fica no perfil local do jogo. Restaurar mantém os dados.",titulo,MessageBoxButtons.YesNoCancel,MessageBoxIcon.Information);
+                var escolha=MessageBox.Show("SIM   •   Abrir o Deck com PvP Triagem v2\nNÃO   •   Restaurar o painel anterior\nCANCELAR   •   Sair\n\nNo editor PvP, clique em PvP · Analisar. O histórico fica no perfil local do jogo. Restaurar mantém os dados.",titulo,MessageBoxButtons.YesNoCancel,MessageBoxIcon.Information);
                 if(escolha==DialogResult.Cancel)return 0;
                 restaurar=escolha==DialogResult.No;
                 if(!restaurar && !File.Exists(deck))throw new Exception("Deck não encontrado em "+deck);
             }
             if(restaurar){
-                if(instalada){
+                if(instalada || hashAtual==demo2Hash){
                     var copia=File.ReadAllBytes(backup);
                     if(Hash(copia)!=anterior)throw new Exception("Backup incompatível.");
                     Trocar(js,copia);

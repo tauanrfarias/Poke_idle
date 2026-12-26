@@ -1619,6 +1619,14 @@ test('24. ui.js left sidebar menu (#menu-lateral-rmt), left floating pill (#abri
     pausaLimiteVendaSeg: 0,
   };
 
+  const ficha = makeEl();
+  ficha.classList.add('hidden');
+  const corpo = makeEl();
+  let atualizarFicha, caixa, idFicha = 101;
+  corpo.querySelectorAll = () => [{ textContent: '#' + idFicha }];
+  corpo.querySelector = sel => sel === '.fi-heroi' ? {
+    before(el) { caixa = el; caixa.isConnected = true; },
+  } : makeEl();
   const intervals = new Map();
   let nextTimerId = 1;
   const ns = {
@@ -1653,11 +1661,15 @@ test('24. ui.js left sidebar menu (#menu-lateral-rmt), left floating pill (#abri
       readyState: 'complete',
       hidden: false,
       documentElement: { append() {} },
-      getElementById: () => null,
-      createElement: (tag) => (tag === 'div' && !shadowRoot ? hostEl : makeEl(tag)),
+      getElementById: id => ({ ficha, 'ficha-corpo': corpo })[id],
+      createElement: (tag) => {
+        if (tag === 'div' && !shadowRoot) return hostEl;
+        return Object.assign(makeEl(tag), { setAttribute() {}, remove() { this.isConnected = false; } });
+      },
       createDocumentFragment: () => makeEl('fragment'),
       addEventListener() {},
     },
+    MutationObserver: class { constructor(fn) { atualizarFicha = fn; } observe() {} },
     __pokeidleRmtAuto: ns,
     setInterval(fn) {
       const id = nextTimerId++;
@@ -1713,4 +1725,24 @@ test('24. ui.js left sidebar menu (#menu-lateral-rmt), left floating pill (#abri
   assert.equal(btnAbrir.hidden, false);
   assert.equal(btnAbrirPrec.hidden, false);
   assert.equal(intervals.size, 0);
+
+  ficha.classList.remove('hidden');
+  atualizarFicha();
+  atualizarFicha();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(pricerCalls.length, 3);
+  assert.equal(pricerCalls[2].alvo.id, 101);
+  assert.match(caixa.children[0].textContent, /Gemas ≈ 400.*Ouro ≈ 95\.000/);
+  assert.equal(sec.hidden, true);
+  ficha.classList.add('hidden');
+  atualizarFicha();
+  idFicha = 202;
+  ficha.classList.remove('hidden');
+  ns.pricer.precificarNoMercado = async alvo => {
+    assert.equal(alvo.id, 202);
+    return { fontes: { gold: { ok: false } } };
+  };
+  atualizarFicha();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(caixa.children[0].textContent, /Gemas sem comparáveis.*Ouro indisponível/);
 });

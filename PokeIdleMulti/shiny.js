@@ -39,6 +39,9 @@
       maiorSeca: 0,
       menorSeca: null,
       taxaBaseShiny: DEFAULT_TAXA_SHINY,
+      alvoShiny: '',
+      ritmoManual: 0,
+      diasCaptura: [],
       ultimoMapa: '',
       porEspecieAtual: {},
       historicoShinies: []
@@ -86,6 +89,11 @@
       maiorSeca: nonNeg(raw.maiorSeca, 0),
       menorSeca: menor,
       taxaBaseShiny: clampTaxaBase(raw.taxaBaseShiny, DEFAULT_TAXA_SHINY),
+      alvoShiny: String(raw.alvoShiny || '').trim().slice(0, 64),
+      ritmoManual: ritmoValido(raw.ritmoManual),
+      diasCaptura: Array.isArray(raw.diasCaptura) ? raw.diasCaptura.filter(d =>
+        Number.isFinite(d?.inicio) && d.contagens && typeof d.contagens === 'object'
+      ).slice(-7) : [],
       ultimoMapa: typeof raw.ultimoMapa === 'string' ? raw.ultimoMapa : '',
       porEspecieAtual: porEsp,
       historicoShinies: hist
@@ -116,6 +124,43 @@
     };
   }
 
+  const DIA_MS = 86400000;
+  const chaveAlvo = nome => String(nome || '').trim().toLowerCase().normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').replace(/^shiny\s+/i, '');
+  const ritmoValido = n => Number.isFinite(+n) && +n >= 0.01 && +n <= 1000000 ? +n : 0;
+
+  // Blocos de 24h desde a primeira captura. O tempo offline entra no ritmo diário.
+  function registrarDia(st, cap) {
+    const dias = st.diasCaptura || (st.diasCaptura = []);
+    let dia = dias[dias.length - 1];
+    if (!dia || cap.em >= dia.inicio + DIA_MS) {
+      const inicio = dia && cap.em - dia.inicio < 7 * DIA_MS
+        ? dia.inicio + Math.floor((cap.em - dia.inicio) / DIA_MS) * DIA_MS : cap.em;
+      while (dias.length && dias[0].inicio <= inicio - 7 * DIA_MS) dias.shift();
+      dia = { inicio, contagens: {} };
+      dias.push(dia);
+    }
+    // O mesmo Pokémon pode chegar com nome de exibição e ID diferentes.
+    for (const chave of new Set([chaveAlvo(cap.nome), chaveAlvo(cap.speciesId)])) {
+      if (chave) dia.contagens['#' + chave] = (dia.contagens['#' + chave] || 0) + 1;
+    }
+  }
+
+  function estimarDiasShiny(st, agora = Date.now()) {
+    const alvo = chaveAlvo(st.alvoShiny);
+    if (!alvo) return null;
+    const dias = (st.diasCaptura || []).filter(d => agora >= d.inicio && agora - d.inicio < 7 * DIA_MS);
+    const horas = dias.length ? (agora - dias[0].inicio) / 3600000 : 0;
+    const qtd = dias.reduce((total, d) => total + (Number(d.contagens['#' + alvo]) || 0), 0);
+    const manual = ritmoValido(st.ritmoManual);
+    const ritmo = manual || (qtd >= 3 && horas >= 1 ? qtd * 24 / horas : 0);
+    const taxa = clampTaxaBase(st.taxaBaseShiny);
+    // Tentativas independentes a partir de agora, sem descontar a seca anterior.
+    const prazo = p => ritmo ? Math.ceil(Math.log1p(-p) / Math.log1p(-1 / taxa)) / ritmo : null;
+    return { qtd, horas, ritmo, taxa, manual: !!manual, mediaDias: ritmo ? taxa / ritmo : null,
+      dias50: prazo(0.5), dias90: prazo(0.9) };
+  }
+
   function processarCaptura(estado, captura) {
     if (!estado || typeof estado !== 'object') {
       throw new TypeError('estado inválido');
@@ -128,6 +173,7 @@
     }
 
     const cap = normalizarCaptura(captura, { mapa: estado.ultimoMapa });
+    registrarDia(estado, cap);
     if (cap.mapa) estado.ultimoMapa = cap.mapa;
 
     estado.totalCapturados = (Number(estado.totalCapturados) || 0) + 1;
@@ -539,6 +585,7 @@
         extrairCapturasDeBatalha,
         definirTaxaBaseShiny,
         estimarCapturasAteShiny,
+        estimarDiasShiny,
         resumirEstatisticas,
         ajustarContador,
         resetarSeca
@@ -689,6 +736,16 @@
         <span id="k-duracao">seca 0s</span>
       </div>
     </div>
+    <div class="est" style="flex:none">
+      <div class="est-top"><strong>✦ Shiny por espécie</strong><span class="est-badge" id="ritmo-alvo"></span></div>
+      <div class="row">
+        <input id="alvo-shiny" maxlength="64" placeholder="Nome da espécie" aria-label="Espécie desejada" style="flex:1;min-width:0">
+        <label><input type="number" id="por-dia" min="0.01" max="1000000" step="any" placeholder="Auto" aria-label="Capturas desta espécie por dia"> /dia</label>
+        <button id="prever">Calcular</button>
+      </div>
+      <strong class="est-main" id="prazo-alvo" aria-live="polite" style="overflow-wrap:anywhere"></strong>
+      <div class="est-det" id="chance-alvo"></div>
+    </div>
     <div class="est" id="est-box">
       <div class="est-top">
         <span class="est-main" id="k-faltam">Faltam ~1.000 capturas</span>
@@ -783,10 +840,45 @@
     if (dotBtn.className !== clsDot) dotBtn.className = clsDot;
   }
 
+  const campoAlvo = $('#alvo-shiny');
+  const campoRitmo = $('#por-dia');
+  let contaFormulario;
+  function pintarPrevisao(agora) {
+    if (contaFormulario !== st.conta) {
+      contaFormulario = st.conta;
+      campoAlvo.value = st.alvoShiny;
+      campoRitmo.value = st.ritmoManual || '';
+    }
+    const e = estimarDiasShiny(st, agora);
+    const dias = n => n < 0.01 ? '< 0,01 dia' : n.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + (n === 1 ? ' dia' : ' dias');
+    $('#ritmo-alvo').textContent = !e?.ritmo ? '' :
+      (e.manual ? 'Manual' : e.horas < 24 ? 'Parcial' : 'Auto') + ' · ' + e.ritmo.toLocaleString('pt-BR', {maximumFractionDigits: 2}) + '/dia';
+    $('#prazo-alvo').textContent = !e ? 'Escolha uma espécie abaixo ou digite o nome.' :
+      st.alvoShiny + (e.ritmo ? ' · média de ' + dias(e.mediaDias) : ' · aguardando capturas');
+    $('#chance-alvo').textContent = !e ? 'Deixe /dia vazio para usar o histórico desta espécie.' :
+      e.ritmo ? `50% em ${dias(e.dias50)} · 90% em ${dias(e.dias90)} · taxa 1/${fmtInt(e.taxa)}. Estimativa a partir de agora, sem garantia.` :
+      `${e.qtd} capturas. O modo automático precisa de 3 capturas da espécie e 1 h de histórico. Você também pode informar a quantidade diária.`;
+  }
+
+  function salvarPrevisao() {
+    if (!campoRitmo.reportValidity()) return;
+    st.alvoShiny = campoAlvo.value.trim();
+    st.ritmoManual = st.alvoShiny ? ritmoValido(campoRitmo.value) : 0;
+    contaFormulario = null;
+    salvarEstado(st);
+    pintarPainel();
+  }
+  $('#prever').onclick = salvarPrevisao;
+  for (const campo of [campoAlvo, campoRitmo]) {
+    campo.onkeydown = e => { if (e.key === 'Enter') salvarPrevisao(); };
+  }
+  campoAlvo.oninput = () => { campoRitmo.value = ''; };
+
   function pintarPainel() {
     if (sec.hidden || document.hidden || destruido) return;
     const agora = Date.now();
     const r = resumirEstatisticas(st, { agora });
+    pintarPrevisao(agora);
     const est = r.estimativa;
     const clsDot = alertaShiny ? 'dot gold' : (conectadoHunt ? 'dot' : 'dot idle');
     if (dotHdr.className !== clsDot) dotHdr.className = clsDot;
@@ -846,7 +938,13 @@
       fragEsp.append(sp);
     } else {
       for (const item of top.slice(0, 18)) {
-        const chip = document.createElement('span');
+        const chip = document.createElement('button');
+        chip.title = 'Estimar dias até o Shiny desta espécie';
+        chip.onclick = () => {
+          campoAlvo.value = item.nome;
+          campoRitmo.value = '';
+          salvarPrevisao();
+        };
         chip.className = 'chip';
         chip.append(document.createTextNode(item.nome + ' '));
         const b = document.createElement('b');
@@ -1107,7 +1205,8 @@
 
   window.deckShiny = {
     DEFAULT_TAXA_SHINY,
-    estado: () => ({ ...st, porEspecieAtual: { ...st.porEspecieAtual }, historicoShinies: st.historicoShinies.slice() }),
+    estado: () => ({ ...st, diasCaptura: st.diasCaptura.map(d => ({ ...d, contagens: { ...d.contagens } })), porEspecieAtual: { ...st.porEspecieAtual }, historicoShinies: st.historicoShinies.slice() }),
+    estimarDiasShiny: () => estimarDiasShiny(st),
     resumo: () => resumirEstatisticas(st),
     estimarCapturasAteShiny: (estadoAlvo, opcoes) => {
       if (estadoAlvo && typeof estadoAlvo === 'object' && ('capturasDesdeShiny' in estadoAlvo || 'totalShinies' in estadoAlvo || 'taxaBaseShiny' in estadoAlvo || 'historicoShinies' in estadoAlvo)) {

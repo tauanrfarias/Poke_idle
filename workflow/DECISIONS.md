@@ -205,6 +205,15 @@ Registre aqui decisões arquiteturais e convenções do deck de automação para
 
 ---
 
+## ADR-013 — Previsão por espécie e preços na ficha
+- **Data:** 2026-12-26
+- **Autor:** ChatGPT + Usuário
+- **Status:** Aceita
+- A previsão usa a taxa base configurada e capturas independentes. Por conta, persistir alvo, ritmo manual opcional e até sete blocos de 24 h de contagens por nome e ID da espécie. Incluir pausas. Exigir 3 capturas do alvo e 1 h de observação no modo automático. Não descontar a seca anterior.
+- Observar a abertura e substituição do conteúdo de #ficha, associar o ID à coleção ou ler atributos públicos e reutilizar o precificador somente para consulta. Exibir a faixa mais próxima com dados por moeda (85%, 50%, 20%), respeitando a restrição de Shiny em gemas.
+
+---
+
 <!-- Template para novas decisões:
 
 ## ADR-00X — Título curto da decisão

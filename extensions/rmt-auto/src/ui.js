@@ -1225,6 +1225,92 @@
 
     ns.abrirPrecificador = abrirPrecificador;
 
+    function lerPokemonFicha(corpo) {
+      const info = corpo.querySelector('.fi-heroi-info');
+      if (!info?.querySelector('.fi-nivel-chip') || !info.querySelector('.pk-selo-pot')) return null;
+      const id = Array.from(corpo.querySelectorAll('.fi-placa .txt-num'), el => el.textContent.trim())
+        .find(s => /^#\d+$/.test(s))?.slice(1);
+      const proprio = id && ns.hook?.pokemons?.().find(pk => String(pk.id) === id);
+      if (proprio?.nome) return proprio;
+
+      // Fichas públicas ou ainda ausentes da coleção local.
+      const texto = sel => info.querySelector(sel)?.textContent.trim() || '';
+      const numero = sel => Number(texto(sel).replace(/[^\d]/g, '')) || undefined;
+      const rotulo = info.querySelector('.fi-nome');
+      const nome = texto('.fi-apelido').replace(/^.*?:\s*/, '') ||
+        Array.from(rotulo?.childNodes || []).filter(n => n.nodeType === 3)
+          .map(n => n.textContent).join('').replace(/^\s*✨\s*\S+\s*/, '').trim();
+      if (!nome || nome === '—') return null;
+      const ivs = Array.from(corpo.querySelectorAll('.fi-stats .fi-iv'), el =>
+        Number(el.textContent.replace(/\D/g, ''))).slice(0, 6);
+      return {
+        id, nome, level: numero('.fi-nivel-chip'), potencia: numero('.pk-selo-pot b'),
+        qualidade: Number(texto('.pk-selo-q b').replace(',', '.')) || undefined,
+        ivTotal: numero('.pk-selo-iv b'),
+        ivs: ivs.length === 6 ? Object.fromEntries(['hp','atk','def','spAtk','spDef','speed'].map((k,i) => [k,ivs[i]])) : undefined,
+        shiny: !!info.querySelector('.cm-selo-shiny') || texto('.fi-nome').includes('✨'),
+        lendario: !!corpo.querySelector('.fi-nota-lendaria'),
+        mega: /^mega\s/i.test(nome), outland: /^outland\s/i.test(nome),
+      };
+    }
+
+    function observarFicha() {
+      const ficha = document.getElementById('ficha');
+      const corpo = document.getElementById('ficha-corpo');
+      if (!ficha || !corpo || typeof MutationObserver === 'undefined') return;
+      let atual = null;
+      function atualizarFicha() {
+        if (ficha.classList.contains('hidden')) {
+          atual?.remove();
+          atual = null;
+          return;
+        }
+        if (document.hidden || atual?.isConnected) return;
+        const alvo = lerPokemonFicha(corpo);
+        if (!alvo) return;
+        const caixa = document.createElement('div');
+        atual = caixa;
+        caixa.id = 'deck-preco-ficha';
+        caixa.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px;background:#0c1925;color:#e6eef8;border:1px solid #284959;border-radius:8px;padding:8px 10px;margin-bottom:8px;font:600 12px/1.4 system-ui';
+        const resumo = document.createElement('span');
+        resumo.setAttribute('aria-live', 'polite');
+        const detalhes = document.createElement('button');
+        detalhes.type = 'button';
+        detalhes.style.cssText = 'margin-left:auto;background:#153535;color:#5eead4;border:0;border-radius:5px;cursor:pointer;padding:5px 8px;font:inherit';
+        detalhes.textContent = 'Precificador';
+        detalhes.onclick = () => abrirPrecificador(alvo);
+        caixa.append(resumo, detalhes);
+        corpo.querySelector('.fi-heroi').before(caixa);
+        resumo.textContent = 'Consultando gemas e ouro…';
+
+        function valor(rel, bloco, moeda) {
+          for (const corte of [85, 50, 20]) {
+            const faixa = bloco?.['faixa' + corte];
+            if (faixa?.media > 0) return `≈ ${fmt(faixa.media)} (${faixa.amostra} · ≥${corte}%)`;
+          }
+          return rel.fontes?.[moeda]?.ok === false ? 'indisponível' : 'sem comparáveis';
+        }
+        async function consultar() {
+          try {
+            const rel = await ns.pricer.precificarNoMercado(alvo, { moedas: ['orb', 'gold'], respeitarVariante: true });
+            if (caixa !== atual || !caixa.isConnected) return;
+            const ouro = alvo.shiny ? 'só gemas' : valor(rel, rel.ouros, 'gold');
+            resumo.textContent = `💎 Gemas ${valor(rel, rel.gemas, 'orb')}  ·  🪙 Ouro ${ouro}`;
+            resumo.title = 'Média dos anúncios mais semelhantes disponíveis (quantidade · similaridade mínima). Veja as faixas no Precificador.';
+          } catch {
+            if (caixa === atual) resumo.textContent = 'Mercado indisponível. Tente novamente no Precificador.';
+          }
+        }
+        consultar();
+      }
+      const observer = new MutationObserver(atualizarFicha);
+      observer.observe(corpo, { childList: true });
+      observer.observe(ficha, { attributes: true, attributeFilter: ['class'] });
+      document.addEventListener('visibilitychange', atualizarFicha);
+      atualizarFicha();
+    }
+    observarFicha();
+
     btnAbrir.onclick = abrirPainel;
     btnAbrirPrec.onclick = () => abrirPrecificador(null, { executar: true });
     $('#fechar').onclick = fecharPainel;

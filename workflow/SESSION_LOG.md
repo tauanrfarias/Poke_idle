@@ -4,6 +4,13 @@
 
 ---
 
+## Sessão #013 — 2026-12-26 — [ChatGPT]
+- Base 36264b2 em feat/pvp-triage-v2. Previsão em dias por espécie, preços ao abrir ficha e instalação da Demo 3. ADR-013.
+- Comandos executados com sucesso — node --test tests/*.test.js (98/98), node --check nos 10 JS, bash -n em scripts/build-demo3.sh e scripts/sync-rmt-extension.sh, bash scripts/build-demo3.sh (BUILD_AND_INSTALL_OK, incluindo /instalar, /verificar e node --check no JS instalado). Manifesto, igualdade do ui.js e presença do contador instalado conferidos.
+- Pendente validação ao vivo no jogo.
+
+---
+
 ## Sessão #012 — 2026-12-26 — `[ChatGPT]`
 - Usuário confirmou `tauanrfarias/Poke_idle` (ADR-012). Publicado `c5afa0e` em `feat/pvp-triage-v2` via WSL. Apenas uma linha final excedente removida de tests/pvp.test.js antes do commit da #010.
 - `node --test tests/*.test.js` 96/96 e `git diff --cached --check` OK. Próximo passo é recompilar e validar o Demo 3 ao vivo.

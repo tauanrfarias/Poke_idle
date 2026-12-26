@@ -6,7 +6,7 @@ Legenda de dono: `[ChatGPT]` | `[Antigravity]` | `[Usuário]`
 
 ## Em Progresso
 
-- [ ] **[Usuário / Antigravity]** Recompilar e implantar `PokeIdle-Demo3.exe` no Windows/WSL com os **10 recursos atualizados** (`pricer.js`, `ui.js` com menu lateral esquerdo + pílula esquerda, `shiny.js` com estimador e `pvp.js` com varredura completa RMT + 1-clique `Precificar`): executar `./PokeIdle-Demo3.exe /restaurar` (se estiver atualizando de uma build anterior com `shiny.js`/`pvp.js` antigos) seguido de `bash scripts/build-demo3.sh` (comando único pronto em `workflow/HANDOFF.md`), reiniciar o Deck pelo atalho `PokeIdle Demo 3.lnk` e validar ao vivo no `pokeidle.io`: **6 pílulas** (`PvP` 12%, `AO2` 32%, `RMT` 52%, `FPS` 72%, `✦ Shiny` 86% à direita + `Precificador` 52% à esquerda), menu lateral esquerdo do `RMT · Auto`, estimativa de capturas até o Shiny, varredura multi-página/multi-área em `Upgrades RMT` + botão `Parar` + botão 1-clique `Precificar` e Auto-Compra + Auto-Listagem simultâneas sob `⚡ ULTRA`.
+- [ ] **[Usuário / Antigravity]** Validar ao vivo as fichas, o contador por espécie e os fluxos da Demo 3 (ver HANDOFF).
 
 ---
 
@@ -36,7 +36,7 @@ Legenda de dono: `[ChatGPT]` | `[Antigravity]` | `[Usuário]`
 - [x] **[Antigravity]** Consolidar Precificador Modular + Menu Lateral/Pílula Esquerda + Estimador de Capturas até o Shiny + Varredura Completa RMT no PvP + Handoff 1-Clique (`ADR-010`, `ADR-011`, **96/96** testes).
 
 ### Fase 3 — Build Final Windows, Validação ao Vivo e Documentação
-- [ ] Recompilar e instalar `PokeIdle-Demo3.exe` (10 recursos embutidos) no Windows/WSL (`./PokeIdle-Demo3.exe /restaurar` se atualizar de build anterior + `bash scripts/build-demo3.sh`).
+- [x] Recompilar e instalar `PokeIdle-Demo3.exe` (10 recursos embutidos) no Windows/WSL.
 - [ ] Validar ao vivo no `pokeidle.io`: **6 pílulas** (`PvP` `12%`, `AO2` `32%`, `RMT` `52%`, `FPS` `72%`, `✦ Shiny` `86%` à direita + `Precificador` `52%` à esquerda) nas 4 contas, menu lateral esquerdo do `RMT · Auto`, Auto-Compra + Auto-Listagem sob `⚡ ULTRA`, estimativa de capturas até o Shiny, varredura completa de `Upgrades RMT` + `Parar` + 1-clique `Precificar`, estimativa de pontos em X confrontos e métricas reais de FPS/1% Low.
 - [ ] Validar slugs exatos de `data-pas`, campos extras de `eu.pokemons` e calibrar pesos com export `deck-*.json`.
 - [ ] Documentar como criar, ajustar e testar novas regras/pesos na estrutura do deck.
@@ -44,6 +44,8 @@ Legenda de dono: `[ChatGPT]` | `[Antigravity]` | `[Usuário]`
 ---
 
 ## Concluído
+
+- [x] **[ChatGPT]** Sessão #013 instalou a previsão em dias por espécie e a consulta automática de gemas e ouro nas fichas. 98/98 testes passaram.
 
 - [x] **[ChatGPT]** Sessão #012 publicou o código da #010 em `tauanrfarias/Poke_idle`, branch `feat/pvp-triage-v2` (c5afa0e).
 

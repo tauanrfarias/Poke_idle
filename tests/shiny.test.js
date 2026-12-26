@@ -8,6 +8,35 @@ const vm = require('node:vm');
 
 const shiny = require('../PokeIdleMulti/shiny.js');
 
+test('dias por espécie sobrevivem a outro shiny, ajuste, reinício e recarga', () => {
+  const st = shiny.criarEstadoInicial('a', 0);
+  st.alvoShiny = 'Flabébé';
+  for (let em = 0; em < 10; em++) shiny.processarCaptura(st, { speciesId: 1, nome: 'Flabebe', em });
+  shiny.processarCaptura(st, { nome: 'Outro', shiny: true, em: 20 });
+  shiny.ajustarContador(st, 5000, 30);
+  shiny.resetarSeca(st, 40);
+  const salvo = shiny.normalizarEstado(JSON.parse(JSON.stringify(st)), 'a');
+  const e = shiny.estimarDiasShiny(salvo, 86400000);
+  assert.equal(e.qtd, 10);
+  assert.equal(e.mediaDias, 100);
+  assert.equal(e.dias50, 69.3);
+  assert.equal(e.dias90, 230.2);
+  assert.equal(shiny.estimarDiasShiny(salvo, 7 * 86400000).mediaDias, null);
+  assert.equal(shiny.estimarDiasShiny(shiny.criarEstadoInicial('b')), null);
+});
+
+test('ritmo manual independe da seca e o automático exige amostra suficiente', () => {
+  const st = shiny.normalizarEstado({ capturasDesdeShiny: 2000, taxaBaseShiny: 500 });
+  st.alvoShiny = 'X';
+  for (let em = 0; em < 3; em++) shiny.processarCaptura(st, { nome: 'X', speciesId: 'x', em });
+  assert.equal(shiny.estimarDiasShiny(st, 1000).mediaDias, null);
+  assert.equal(shiny.estimarDiasShiny(st, 3600000).ritmo, 72);
+  st.ritmoManual = 100;
+  assert.equal(shiny.estimarDiasShiny(st, 1000).mediaDias, 5);
+  for (let i = 1; i <= 10; i++) shiny.processarCaptura(st, { nome: 'X', em: 86400000 * i });
+  assert.equal(st.diasCaptura.length, 7);
+});
+
 const lerPokeIdle = (nome) => fs.readFileSync(path.join(__dirname, '..', 'PokeIdleMulti', nome), 'utf8');
 
 test('seed inicial da coleção não conta Pokémon existentes, novas capturas incrementam e evoluções com mesmo id não duplicam', () => {
